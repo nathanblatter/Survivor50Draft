@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
-import { People, PersonRow } from '../../types';
+import { People, PersonRow, Purchases } from '../../types';
 import { useAdmin } from './AdminContext';
 import LeagueManager, { signInStatus } from '../../components/LeagueManager';
 
@@ -15,6 +15,8 @@ export default function LeagueTab() {
 
   const loadPeople = () => { api.getPeople().then(setPeople).catch(console.error); };
   useEffect(loadPeople, []);
+  const [sales, setSales] = useState<Purchases | null>(null);
+  useEffect(() => { api.getPurchases().then(setSales).catch(console.error); }, []);
   const commissioners = (people?.people ?? []).filter(p => p.can_commission && !p.is_owner);
   const owner = people?.people.find(p => p.is_owner);
   const [myPhone, setMyPhone] = useState('');
@@ -142,6 +144,32 @@ export default function LeagueTab() {
         </form>
         {lastText && <p className="login-preview"><strong>Last message:</strong> {lastText}</p>}
       </div>
+
+      {sales && (
+        <div className="scoring-form">
+          <h3>League sales</h3>
+          <p className="summary-desc">
+            {sales.enabled
+              ? `Strangers can buy a league for $${(sales.price_cents / 100).toFixed(2)} from the front page. Each sale creates their league with them as commissioner.`
+              : 'Selling is off: the front page says "open soon". It turns on when STRIPE_SECRET_KEY is set on the server.'}
+          </p>
+          {sales.purchases.map(p => (
+            <div key={p.id} className="login-row">
+              <div className="login-who">
+                <strong>{p.league_name}</strong>
+                <span className={`login-status ${p.status === 'fulfilled' ? 'ok' : ''}`}>
+                  {p.buyer_name}{p.email ? ` · ${p.email}` : ''} · {p.show_name} {p.season_number} · {p.status === 'fulfilled' ? `paid $${(p.amount_cents / 100).toFixed(2)}${p.signed_in ? '' : ', has not set up sign-in yet'}` : 'did not finish paying'}
+                </span>
+              </div>
+              <span className="text-muted">{new Date(p.paid_at ?? p.created_at).toLocaleDateString()}</span>
+              <div className="login-actions">
+                {p.invite_code && <a className="btn btn-secondary btn-small" href={`/${p.show_slug}/${p.season_number}/leagues/${p.invite_code}/manage`}>Open</a>}
+              </div>
+            </div>
+          ))}
+          {sales.purchases.length === 0 && <div className="empty-state">No sales yet.</div>}
+        </div>
+      )}
 
       {league && season && (
         <LeagueManager

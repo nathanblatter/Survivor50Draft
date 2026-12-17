@@ -220,6 +220,21 @@ export async function initDB() {
         person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
         PRIMARY KEY (league_id, person_id)
       );
+      -- A league bought through Stripe Checkout. pending → fulfilled (person and league made, once).
+      CREATE TABLE IF NOT EXISTS purchases (
+        id SERIAL PRIMARY KEY,
+        stripe_session_id TEXT UNIQUE,
+        person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+        buyer_name VARCHAR(100) NOT NULL,
+        league_name VARCHAR(100) NOT NULL,
+        season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+        amount_cents INTEGER NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        league_id INTEGER REFERENCES leagues(id) ON DELETE SET NULL,
+        email TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        paid_at TIMESTAMPTZ
+      );
       -- Per-team sign-ins lasted one afternoon (2026-12-17) and were never used; people replaced them.
       DROP TABLE IF EXISTS team_logins;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;

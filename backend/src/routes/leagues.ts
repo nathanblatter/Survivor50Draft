@@ -43,7 +43,7 @@ router.post('/seasons/:seasonId/leagues', async (req: Request, res: Response) =>
     return;
   }
   if (!actor.admin && !actor.person.can_commission) {
-    res.status(403).json({ error: 'Ask Nathan to make you a commissioner first' });
+    res.status(403).json({ error: 'Start a new league from the front page' });
     return;
   }
   if (!actor.admin) {

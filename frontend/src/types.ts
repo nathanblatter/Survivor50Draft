@@ -387,3 +387,26 @@ export interface TeamInvite {
   /** They already have an account: nothing to claim, the text only tells them. */
   already: boolean;
 }
+
+export interface Purchase {
+  id: number;
+  buyer_name: string;
+  league_name: string;
+  amount_cents: number;
+  status: 'pending' | 'fulfilled';
+  email: string | null;
+  created_at: string;
+  paid_at: string | null;
+  invite_code: string | null;
+  season_number: number;
+  show_name: string;
+  show_slug: string;
+  /** The buyer has created their passkey. */
+  signed_in: boolean | null;
+}
+
+export interface Purchases {
+  enabled: boolean;
+  price_cents: number;
+  purchases: Purchase[];
+}

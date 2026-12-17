@@ -8,6 +8,7 @@ import authRouter from './routes/auth';
 import playersRouter from './routes/players';
 import teamsRouter from './routes/teams';
 import peopleRouter from './routes/people';
+import checkoutRouter, { stripeWebhook } from './routes/checkout';
 import draftRouter from './routes/draft';
 import scoringRouter from './routes/scoring';
 import summaryRouter from './routes/summary';
@@ -26,6 +27,8 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
+// Stripe signs the exact bytes it sent, so this one route reads the body raw.
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), stripeWebhook);
 app.use(express.json({ limit: '1mb' }));
 
 // Bug report → flightdeck
@@ -122,6 +125,7 @@ app.use('/api', leaguesRouter);   // /seasons/:id/leagues, /leagues/:id, /league
 app.use('/api', playersRouter);   // /seasons/:id/players, /players/:id
 app.use('/api', teamsRouter);     // /leagues/:id/teams, /teams/:id
 app.use('/api', peopleRouter);    // /leagues/:id/logins, /teams/:id/phone|mine|invite|login (league commissioner), /people (site owner)
+app.use('/api', checkoutRouter);  // /checkout, /checkout/complete, /purchases (buying a league)
 app.use('/api', draftRouter);     // /leagues/:id/draft/*
 app.use('/api', scoringRouter);   // /shows/:slug/rules, /rules/:id, /seasons/:id/scoring/events
 app.use('/api', extractRouter);   // /seasons/:id/scoring/extract (AI-proposed events, admin reviews)

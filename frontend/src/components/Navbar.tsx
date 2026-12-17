@@ -74,6 +74,7 @@ export default function Navbar() {
                 {section.slug === 'survivor' && <Link to="/hall-of-fame" className={isActive('/hall-of-fame')} onClick={close}>Hall of Fame</Link>}
               </>
             )}
+            {!me && !isAdmin && !inLeague && <Link to="/login" className={isActive('/login')} onClick={close}>Sign in</Link>}
             {me && (
               <>
                 <Link to="/me" className={`${isActive('/me')} nav-me`} onClick={close} title="Your teams and leagues">

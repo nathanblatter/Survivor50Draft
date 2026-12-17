@@ -1,6 +1,6 @@
 import {
   Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState,
-  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People,
+  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People, Purchases,
 } from './types';
 
 const API_BASE = '/api';
@@ -87,6 +87,14 @@ export const api = {
   setTeamCohost: (teamId: number, on: boolean) => request<{ success: boolean }>(`/teams/${teamId}/cohost`, { method: 'PUT', body: JSON.stringify({ on }) }),
   setOwnerPhone: (phone: string) => request<{ phone: string | null; merged_teams: number }>('/people/owner/phone', { method: 'PUT', body: JSON.stringify({ phone }) }),
   claimTeamAsMine: (teamId: number) => request<{ success: boolean }>(`/teams/${teamId}/mine`, { method: 'PUT' }),
+
+  // Buying a league (Stripe Checkout)
+  checkout: {
+    config: () => request<{ enabled: boolean; price_cents: number }>('/checkout/config'),
+    start: (data: { name?: string; league_name: string; season_id: number }) => post<{ url: string }>('/checkout', data),
+    complete: (sessionId: string) => post<{ league_path: string; league_name: string; needs_passkey: boolean; link?: string }>('/checkout/complete', { session_id: sessionId }),
+  },
+  getPurchases: () => request<Purchases>('/purchases'),
 
   // People (site owner): who has an account and who may run leagues
   getPeople: () => request<People>('/people'),

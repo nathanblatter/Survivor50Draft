@@ -67,6 +67,10 @@ export default function MyPage() {
         ))}
       </section>
 
+      {me.leagues.length === 0 && !canCommission && (
+        <section className="section"><Link to="/start" className="btn btn-secondary">Start a league of your own</Link></section>
+      )}
+
       {(me.leagues.length > 0 || canCommission) && (
         <section className="section">
           <h2 className="section-title">Leagues you run</h2>
@@ -80,6 +84,7 @@ export default function MyPage() {
               <div className="my-team-stats"><span>Manage teams and sign-ins &rarr;</span></div>
             </Link>
           ))}
+          {!canCommission && <Link to="/start" className="btn btn-secondary">Start another league</Link>}
           {canCommission && (
             <form className="create-league-form" onSubmit={createLeague}>
               <h3>Start a league</h3>

@@ -117,5 +117,10 @@ export const useAuth = () => useContext(AuthContext);
 export const leaguePath = (l: MyLeague) => `/${l.show_slug}/${l.season_number}/leagues/${l.invite_code}`;
 
 /** Where to send someone right after sign-in: straight to their league when there is only one thing to see. */
-export const homePath = (me: Me) =>
-  me.teams.length === 1 && me.leagues.length === 0 && !me.person.can_commission ? `${leaguePath(me.teams[0].league)}/draft` : '/me';
+export const homePath = (me: Me) => {
+  if (me.person.can_commission) return '/me';
+  if (me.teams.length === 1 && me.leagues.length === 0) return `${leaguePath(me.teams[0].league)}/draft`;
+  // Someone who just bought their league: straight to setting it up.
+  if (me.teams.length === 0 && me.leagues.length === 1) return `${leaguePath(me.leagues[0])}/manage`;
+  return '/me';
+};

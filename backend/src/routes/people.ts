@@ -93,7 +93,7 @@ async function sharedWithOthers(person: Person, actor: Actor): Promise<boolean> 
 }
 
 /** Mint a fresh one-time link for a person without a passkey, replacing any unused one. */
-async function issueLink(person: Person): Promise<{ link: string; expires_at: string }> {
+export async function issueLink(person: Person): Promise<{ link: string; expires_at: string }> {
   if (person.invite_id) {
     // Best effort: the old link may already be used or expired, which is fine.
     await squawk.revokePasskeyInvite(person.invite_id).catch(() => undefined);
@@ -175,6 +175,12 @@ async function deliver(person: Person, send: boolean, showLink: boolean, write: 
   return out;
 }
 
+/**
+ * Texts go out from the site owner's own number, so only he and the commissioners he invited
+ * may send them. Someone who bought a league copies links and sends them from their own phone.
+ */
+const mayText = (actor: Actor): boolean => actor.admin || actor.person.can_commission;
+
 function checkSend(res: Response, person: Person | null, send: boolean, who: string): boolean {
   if (send && !person?.phone) {
     res.status(400).json({ error: `Add ${who}'s mobile number first` });
@@ -206,7 +212,7 @@ router.get('/leagues/:leagueId/logins', leagueCommissioner, async (req: ActorReq
     const host = await pool.query('SELECT commissioner_id FROM leagues WHERE id = $1', [req.params.leagueId]);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      texting: textingEnabled(),
+      texting: textingEnabled() && mayText(req.actor!),
       signin: squawk.enabled(),
       // Only the site owner or the league's host chooses who co-runs it.
       can_cohost: req.actor!.admin || host.rows[0]?.commissioner_id === me,
@@ -313,6 +319,10 @@ router.post('/teams/:id/invite', teamCommissioner, async (req: ActorRequest, res
       return;
     }
     let person = await loadPerson(team.person_id);
+    if (send && !mayText(req.actor!)) {
+      res.status(403).json({ error: 'Copy the link and send it yourself: texting from this site is for invited commissioners' });
+      return;
+    }
     if (!checkSend(res, person, send, team.owner_name)) return;
     if (!person) {
       // Copying a link for someone whose number we do not have: they still get one account.

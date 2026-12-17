@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../api';
+import { DraftState, Team } from '../types';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +17,17 @@ export default function ManagePage() {
     setMessage({ text, kind });
     setTimeout(() => setMessage(null), kind === 'error' ? 6000 : 4000);
   }, []);
+
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [tick, setTick] = useState(0);
+  const leagueId = league?.id;
+  const mine = runsLeague(leagueId);
+  useEffect(() => {
+    if (!leagueId || !mine) return;
+    api.getLeagueTeams(leagueId).then(setTeams).catch(() => undefined);
+    api.getLeagueDraftState(leagueId).then(setDraft).catch(() => undefined);
+  }, [leagueId, mine, tick]);
 
   if (!league || loading) return <div className="loading">Loading...</div>;
   if (!runsLeague(league.id)) {
@@ -35,11 +48,38 @@ export default function ManagePage() {
       </div>
       {message && <div className={`toast ${message.kind}`}>{message.text}</div>}
       <div className="admin-tab-content">
+        {(() => {
+          const drafting = teams.filter(t => !t.takes_leftovers);
+          const steps = [
+            { done: drafting.length >= 2, title: 'Add your teams', hint: 'One per person or household, below. People can also add their own from the draft room.' },
+            { done: drafting.length >= 2 && drafting.every(t => t.claimed), title: 'Get everyone signed in', hint: 'Under Team sign-ins, send each owner their one-time link. Take your own team with "This is me".' },
+            { done: Boolean(draft?.order_set), title: 'Set the draft order and roster size', hint: 'In the draft room, as commissioner.', to: `${leagueBase}/draft` },
+            { done: Boolean(draft?.is_active || draft?.is_complete || (draft?.current_pick ?? 1) > 1), title: 'Start the draft', hint: 'Pick a time, get everyone in the draft room, press Start.', to: `${leagueBase}/draft` },
+          ];
+          if (steps.every(s => s.done)) return null;
+          const next = steps.findIndex(s => !s.done);
+          return (
+            <div className="scoring-form setup-list">
+              <h3>Getting started</h3>
+              <ol>
+                {steps.map((s, i) => (
+                  <li key={s.title} className={s.done ? 'done' : i === next ? 'next' : ''}>
+                    <span className="setup-dot">{s.done ? '✓' : i + 1}</span>
+                    <div>
+                      <strong>{s.title}</strong>
+                      {!s.done && <span>{s.hint} {s.to && <Link to={s.to}>Open the draft room &rarr;</Link>}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          );
+        })()}
         <LeagueManager
           league={league}
           leagueBase={leagueBase}
           flash={flash}
-          onChanged={refresh}
+          onChanged={() => { refresh(); setTick(t => t + 1); }}
           onDeleted={() => { refreshMe(); navigate(isAdmin ? '/admin' : '/me'); }}
         />
       </div>

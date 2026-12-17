@@ -13,6 +13,7 @@ import TeamDetailPage from './pages/TeamDetailPage';
 import LoginPage from './pages/LoginPage';
 import JoinPage from './pages/JoinPage';
 import MyPage from './pages/MyPage';
+import StartPage, { StartDonePage } from './pages/StartPage';
 import ManagePage from './pages/ManagePage';
 import DraftPage from './pages/DraftPage';
 import AdminPage from './pages/admin/AdminPage';
@@ -38,6 +39,8 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/join" element={<JoinPage />} />
           <Route path="/me" element={<MyPage />} />
+          <Route path="/start" element={<StartPage />} />
+          <Route path="/start/done" element={<StartDonePage />} />
           <Route path="/admin" element={<AdminPage />} />
 
           <Route path="/:showSlug" element={<ShowPage />} />
