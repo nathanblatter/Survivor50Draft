@@ -197,7 +197,7 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
     // A team whose owner has signed in with a passkey is theirs alone to pick for.
     const ownerId: number | null = teamCheck.rows[0].person_id;
     const claimed = ownerId === null ? { rows: [] } : await client.query('SELECT 1 FROM people WHERE id = $1 AND claimed_at IS NOT NULL', [ownerId]);
-    if (claimed.rows.length > 0 && !isAdmin && !(actor && !actor.admin && actor.person.id === ownerId)) {
+    if (claimed.rows.length > 0 && !isAdmin && !(actor && actor.person.id === ownerId)) {
       await client.query('ROLLBACK');
       res.status(403).json({ error: `${teamCheck.rows[0].name} is claimed: only its owner can pick for it. Sign in with your passkey.` });
       return;

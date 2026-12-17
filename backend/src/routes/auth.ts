@@ -76,27 +76,30 @@ router.get('/verify', (req: Request, res: Response) => {
 });
 
 /**
- * The signed-in person: every team they own and every league they run. 401 when the token is
- * not a live player session (their sign-in was reset, or they were removed).
+ * Whoever is signed in (a person, or the site owner): every team they own and every league
+ * they run. 401 when the token is not a live session (their sign-in was reset, or they were removed).
  */
 router.get('/me', async (req: Request, res: Response) => {
   try {
     const actor = await actorOf(req);
-    if (!actor || actor.admin) {
+    if (!actor) {
       res.status(401).json({ error: 'Not signed in' });
       return;
     }
     const league = `json_build_object('id', l.id, 'name', l.name, 'invite_code', l.invite_code, 'season_number', s.season_number,
       'show_slug', sh.slug, 'show_name', sh.name, 'season_complete', s.is_complete)`;
     const from = 'JOIN seasons s ON s.id = l.season_id JOIN shows sh ON sh.id = s.show_id';
+    // Leagues they host or co-run; for the site owner, also the ones with no host of their own.
+    const runs = `(l.commissioner_id = $1 OR ($2 AND l.commissioner_id IS NULL)
+      OR EXISTS (SELECT 1 FROM league_commissioners lc WHERE lc.league_id = l.id AND lc.person_id = $1))`;
     const [teams, leagues] = await Promise.all([
       pool.query(`SELECT t.id, t.name, t.owner_name, ${league} AS league FROM teams t JOIN leagues l ON l.id = t.league_id ${from}
                   WHERE t.person_id = $1 ORDER BY s.is_complete, l.id DESC`, [actor.person.id]),
-      pool.query(`SELECT ${league} AS league FROM leagues l ${from} WHERE l.commissioner_id = $1 ORDER BY s.is_complete, l.id DESC`, [actor.person.id]),
+      pool.query(`SELECT ${league} AS league FROM leagues l ${from} WHERE ${runs} ORDER BY s.is_complete, l.id DESC`, [actor.person.id, actor.admin]),
     ]);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      person: { id: actor.person.id, name: actor.person.name, can_commission: actor.person.can_commission },
+      person: { id: actor.person.id, name: actor.person.name, can_commission: actor.admin || actor.person.can_commission, is_owner: actor.admin },
       teams: teams.rows,
       leagues: leagues.rows.map((r) => r.league),
     });

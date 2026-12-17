@@ -210,6 +210,16 @@ export async function initDB() {
       ALTER TABLE teams ADD COLUMN IF NOT EXISTS person_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
       -- NULL = the site owner's league. Otherwise the person who runs it.
       ALTER TABLE leagues ADD COLUMN IF NOT EXISTS commissioner_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
+      -- The site owner is a person too (so he can own teams and be found by his number), but
+      -- signs in with the Squawk OWNER passkey: this row never has a squawk_user_id.
+      ALTER TABLE people ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE UNIQUE INDEX IF NOT EXISTS people_one_owner ON people (is_owner) WHERE is_owner;
+      -- Co-commissioners: people who run a league alongside its host (leagues.commissioner_id).
+      CREATE TABLE IF NOT EXISTS league_commissioners (
+        league_id INTEGER NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+        person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        PRIMARY KEY (league_id, person_id)
+      );
       -- Per-team sign-ins lasted one afternoon (2026-12-17) and were never used; people replaced them.
       DROP TABLE IF EXISTS team_logins;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;

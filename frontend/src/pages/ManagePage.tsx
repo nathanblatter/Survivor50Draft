@@ -41,7 +41,6 @@ export default function ManagePage() {
           flash={flash}
           onChanged={refresh}
           onDeleted={() => { refreshMe(); navigate(isAdmin ? '/admin' : '/me'); }}
-          canClaimForSelf={!isAdmin}
         />
       </div>
     </div>

@@ -77,7 +77,7 @@ export default function Navbar() {
             {me && (
               <>
                 <Link to="/me" className={`${isActive('/me')} nav-me`} onClick={close} title="Your teams and leagues">
-                  {me.person.name.split(' ')[0]}
+                  {me.person.is_owner ? 'My leagues' : me.person.name.split(' ')[0]}
                 </Link>
                 {!isAdmin && <button onClick={() => { logoutPlayer(); close(); }} className="nav-btn logout-btn">Sign out</button>}
               </>

@@ -72,7 +72,8 @@ export const api = {
       authPost<{ redirect_to: string }>('/auth/invite/finish', { challenge_id, user_id, credential }),
     /** The signed-in team owner's team; rejects when there is no live player session. */
     me: async (): Promise<Me> => {
-      const res = await fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${localStorage.getItem(PLAYER_TOKEN_KEY) ?? ''}` } });
+      // Same choice as every other request: the owner session wins when both are present.
+      const res = await fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || localStorage.getItem(PLAYER_TOKEN_KEY) || ''}` } });
       if (!res.ok) throw new Error('Not signed in');
       return res.json();
     },
@@ -83,6 +84,8 @@ export const api = {
   setTeamPhone: (teamId: number, phone: string) => request<{ phone: string | null; known_as: string | null; claimed: boolean }>(`/teams/${teamId}/phone`, { method: 'PUT', body: JSON.stringify({ phone }) }),
   inviteTeam: (teamId: number, send: boolean) => post<TeamInvite>(`/teams/${teamId}/invite`, { send }),
   resetTeamLogin: (teamId: number) => del(`/teams/${teamId}/login`),
+  setTeamCohost: (teamId: number, on: boolean) => request<{ success: boolean }>(`/teams/${teamId}/cohost`, { method: 'PUT', body: JSON.stringify({ on }) }),
+  setOwnerPhone: (phone: string) => request<{ phone: string | null; merged_teams: number }>('/people/owner/phone', { method: 'PUT', body: JSON.stringify({ phone }) }),
   claimTeamAsMine: (teamId: number) => request<{ success: boolean }>(`/teams/${teamId}/mine`, { method: 'PUT' }),
 
   // People (site owner): who has an account and who may run leagues

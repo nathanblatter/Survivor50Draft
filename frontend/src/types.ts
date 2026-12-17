@@ -325,7 +325,8 @@ export interface MyLeague {
 
 /** The signed-in person: one account, every team they own and every league they run. */
 export interface Me {
-  person: { id: number; name: string; can_commission: boolean };
+  /** is_owner: the site owner, signed in with the owner passkey. */
+  person: { id: number; name: string; can_commission: boolean; is_owner: boolean };
   teams: { id: number; name: string; owner_name: string; league: MyLeague }[];
   leagues: MyLeague[];
 }
@@ -346,6 +347,9 @@ export interface TeamLogin extends SignInStatus {
   owner_name: string;
   /** This team belongs to the commissioner looking at it. */
   is_me: boolean;
+  /** Its owner hosts this league, or co-runs it. */
+  is_host: boolean;
+  is_cohost: boolean;
 }
 
 export interface LeagueLogins {
@@ -353,6 +357,8 @@ export interface LeagueLogins {
   texting: boolean;
   /** Passkey sign-in is configured. */
   signin: boolean;
+  /** The viewer may choose co-commissioners (the site owner or the league's host). */
+  can_cohost: boolean;
   teams: TeamLogin[];
 }
 
@@ -360,6 +366,7 @@ export interface PersonRow extends SignInStatus {
   person_id: number;
   name: string;
   can_commission: boolean;
+  is_owner: boolean;
   team_count: number;
   leagues: { id: number; name: string }[];
 }

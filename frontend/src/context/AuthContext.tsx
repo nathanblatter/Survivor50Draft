@@ -7,7 +7,7 @@ interface AuthContextType {
   /** Store the admin JWT handed back by /api/auth/callback (via /login#token=). */
   login: (token: string) => void;
   logout: () => void;
-  /** The person signed in on this browser with their own passkey (teams they own, leagues they run), or null. */
+  /** Whoever is signed in on this browser, the site owner included: teams they own, leagues they run. Null when signed out. */
   me: Me | null;
   /** Re-read the account after it changed (a league was created, a team linked). */
   refreshMe: () => Promise<void>;
@@ -39,35 +39,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
 
+  /** Load whoever is signed in: the owner session if there is one, otherwise the person's. */
+  const loadMe = useCallback(() => api.auth.me().then(setMe).catch(() => setMe(null)), []);
+
   useEffect(() => {
-    const checks: Promise<unknown>[] = [];
-    if (localStorage.getItem(TOKEN_KEY)) {
-      checks.push(api.verifyToken()
-        .then(() => setIsAdmin(true))
-        .catch(() => {
-          localStorage.removeItem(TOKEN_KEY);
-          setIsAdmin(false);
-        }));
-    }
-    if (localStorage.getItem(PLAYER_TOKEN_KEY)) {
-      checks.push(api.auth.me()
-        .then(setMe)
-        .catch(() => {
+    (async () => {
+      if (localStorage.getItem(TOKEN_KEY)) {
+        await api.verifyToken()
+          .then(() => setIsAdmin(true))
+          .catch(() => {
+            localStorage.removeItem(TOKEN_KEY);
+            setIsAdmin(false);
+          });
+      }
+      if (localStorage.getItem(TOKEN_KEY)) await loadMe();
+      else if (localStorage.getItem(PLAYER_TOKEN_KEY)) {
+        await api.auth.me().then(setMe).catch(() => {
           localStorage.removeItem(PLAYER_TOKEN_KEY);
           setMe(null);
-        }));
-    }
-    Promise.all(checks).finally(() => setLoading(false));
-  }, []);
+        });
+      }
+    })().finally(() => setLoading(false));
+  }, [loadMe]);
 
   const login = (token: string) => {
     localStorage.setItem(TOKEN_KEY, token);
     setIsAdmin(true);
+    loadMe();
   };
 
   const logout = () => {
     localStorage.removeItem(TOKEN_KEY);
     setIsAdmin(false);
+    if (localStorage.getItem(PLAYER_TOKEN_KEY)) loadMe();
+    else setMe(null);
   };
 
   const loginPlayer = useCallback(async (token: string) => {
@@ -85,13 +90,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logoutPlayer = () => {
     localStorage.removeItem(PLAYER_TOKEN_KEY);
-    setMe(null);
+    if (localStorage.getItem(TOKEN_KEY)) loadMe();
+    else setMe(null);
   };
 
   const refreshMe = useCallback(async () => {
-    if (!localStorage.getItem(PLAYER_TOKEN_KEY)) return;
-    await api.auth.me().then(setMe).catch(() => undefined);
-  }, []);
+    if (localStorage.getItem(TOKEN_KEY) || localStorage.getItem(PLAYER_TOKEN_KEY)) await loadMe();
+  }, [loadMe]);
 
   const myTeamIn = useCallback((leagueId: number | undefined) => me?.teams.find(t => t.league.id === leagueId) ?? null, [me]);
   const runsLeague = useCallback(

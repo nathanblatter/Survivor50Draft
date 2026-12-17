@@ -3441,5 +3441,5 @@ body.theme-traitors .page-title { font-size: clamp(1.6rem, 5vw, 2.6rem); }
 .my-page { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .my-page .section { margin-top: 1.5rem; }
 .my-page .my-team-card { margin-bottom: 0.75rem; }
-.league-runner { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.85rem; color: var(--text-secondary); }
+.league-runner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.85rem; color: var(--text-secondary); }
 .league-runner .form-select { width: auto; min-width: 10rem; }

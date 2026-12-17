@@ -18,7 +18,7 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
 import { authMiddleware } from '../middleware/auth';
-import { Actor, ActorRequest, Person, leagueCommissioner, teamCommissioner } from '../lib/access';
+import { Actor, ActorRequest, Person, leagueCommissioner, ownerPerson, teamCommissioner } from '../lib/access';
 import { SquawkClient, SquawkError, configFromEnv } from '../lib/squawk';
 import { normalizePhone, sendText, textingEnabled } from '../lib/texting';
 
@@ -80,11 +80,13 @@ export function commissionerText(person: Pick<Person, 'name'>, link: string | nu
  */
 async function sharedWithOthers(person: Person, actor: Actor): Promise<boolean> {
   if (actor.admin) return false;
-  if (person.can_commission) return true;
+  if (person.can_commission || person.is_owner) return true;
   const r = await pool.query(`
     SELECT 1 FROM teams t JOIN leagues l ON l.id = t.league_id
     WHERE t.person_id = $1 AND l.commissioner_id IS DISTINCT FROM $2
+      AND NOT EXISTS (SELECT 1 FROM league_commissioners lc WHERE lc.league_id = l.id AND lc.person_id = $2)
     UNION ALL SELECT 1 FROM leagues WHERE commissioner_id = $1
+    UNION ALL SELECT 1 FROM league_commissioners WHERE person_id = $1
     LIMIT 1
   `, [person.id, actor.person.id]);
   return r.rows.length > 0;
@@ -123,9 +125,9 @@ async function resetSignIn(person: Person): Promise<void> {
 async function forgetIfUnused(personId: number | null): Promise<void> {
   if (personId === null) return;
   const person = await loadPerson(personId);
-  if (!person || person.claimed_at || person.can_commission) return;
+  if (!person || person.claimed_at || person.can_commission || person.is_owner) return;
   const used = await pool.query(
-    'SELECT 1 FROM teams WHERE person_id = $1 UNION ALL SELECT 1 FROM leagues WHERE commissioner_id = $1 LIMIT 1',
+    'SELECT 1 FROM teams WHERE person_id = $1 UNION ALL SELECT 1 FROM leagues WHERE commissioner_id = $1 UNION ALL SELECT 1 FROM league_commissioners WHERE person_id = $1 LIMIT 1',
     [personId],
   );
   if (used.rows.length > 0) return;
@@ -193,17 +195,22 @@ const STATUS_COLUMNS = `
 router.get('/leagues/:leagueId/logins', leagueCommissioner, async (req: ActorRequest, res: Response) => {
   try {
     const r = await pool.query(`
-      SELECT t.id AS team_id, t.name, t.owner_name, ${STATUS_COLUMNS}
-      FROM teams t LEFT JOIN people p ON p.id = t.person_id
+      SELECT t.id AS team_id, t.name, t.owner_name, ${STATUS_COLUMNS},
+        (p.id IS NOT NULL AND p.id = l.commissioner_id) AS is_host,
+        EXISTS (SELECT 1 FROM league_commissioners lc WHERE lc.league_id = t.league_id AND lc.person_id = p.id) AS is_cohost
+      FROM teams t JOIN leagues l ON l.id = t.league_id LEFT JOIN people p ON p.id = t.person_id
       WHERE t.league_id = $1 AND NOT t.takes_leftovers
       ORDER BY t.draft_order NULLS LAST, t.id
     `, [req.params.leagueId]);
-    const me = req.actor!.admin ? null : req.actor!.person.id;
+    const me = req.actor!.person.id;
+    const host = await pool.query('SELECT commissioner_id FROM leagues WHERE id = $1', [req.params.leagueId]);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       texting: textingEnabled(),
       signin: squawk.enabled(),
-      teams: r.rows.map((row) => ({ ...row, is_me: me !== null && row.person_id === me })),
+      // Only the site owner or the league's host chooses who co-runs it.
+      can_cohost: req.actor!.admin || host.rows[0]?.commissioner_id === me,
+      teams: r.rows.map((row) => ({ ...row, is_me: row.person_id === me })),
     });
   } catch (err) {
     console.error(err);
@@ -252,10 +259,6 @@ router.put('/teams/:id/phone', teamCommissioner, async (req: ActorRequest, res: 
 
 // ── PUT /api/teams/:id/mine ── a commissioner takes a team in their own league for themselves
 router.put('/teams/:id/mine', teamCommissioner, async (req: ActorRequest, res: Response) => {
-  if (req.actor!.admin) {
-    res.status(400).json({ error: 'Text yourself a link instead: the site owner signs in separately' });
-    return;
-  }
   try {
     const team = await loadTeam(parseInt(req.params.id as string));
     if (!team) {
@@ -268,6 +271,31 @@ router.put('/teams/:id/mine', teamCommissioner, async (req: ActorRequest, res: R
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to link the team' });
+  }
+});
+
+// ── PUT /api/teams/:id/cohost ── {on}: the team's owner co-runs this league (or stops)
+router.put('/teams/:id/cohost', teamCommissioner, async (req: ActorRequest, res: Response) => {
+  try {
+    const team = await loadTeam(parseInt(req.params.id as string));
+    if (!team || team.person_id === null) {
+      res.status(400).json({ error: 'Link this team to its owner first (add their number)' });
+      return;
+    }
+    const host = (await pool.query('SELECT commissioner_id FROM leagues WHERE id = $1', [team.league_id])).rows[0].commissioner_id;
+    if (!req.actor!.admin && host !== req.actor!.person.id) {
+      res.status(403).json({ error: 'Only the league\'s host can choose co-commissioners' });
+      return;
+    }
+    if (req.body?.on === true) {
+      await pool.query('INSERT INTO league_commissioners (league_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [team.league_id, team.person_id]);
+    } else {
+      await pool.query('DELETE FROM league_commissioners WHERE league_id = $1 AND person_id = $2', [team.league_id, team.person_id]);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to update co-commissioners' });
   }
 });
 
@@ -328,16 +356,48 @@ router.delete('/teams/:id/login', teamCommissioner, async (req: ActorRequest, re
 router.get('/people', authMiddleware, async (_req: Request, res: Response) => {
   try {
     const r = await pool.query(`
-      SELECT p.name, p.can_commission, ${STATUS_COLUMNS},
+      SELECT p.name, p.can_commission, p.is_owner, ${STATUS_COLUMNS},
         (SELECT COUNT(*)::int FROM teams t WHERE t.person_id = p.id) AS team_count,
         COALESCE((SELECT json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.id) FROM leagues l WHERE l.commissioner_id = p.id), '[]') AS leagues
-      FROM people p ORDER BY p.can_commission DESC, p.name
+      FROM people p ORDER BY p.is_owner DESC, p.can_commission DESC, p.name
     `);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ texting: textingEnabled(), signin: squawk.enabled(), people: r.rows });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to load people' });
+  }
+});
+
+// {phone}: the site owner's own number, so a commissioner who types it finds him instead of
+// making a second Nathan. A stray person someone already made with that number is folded in.
+router.put('/people/owner/phone', authMiddleware, async (req: Request, res: Response) => {
+  const raw = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const phone = raw === '' ? null : normalizePhone(raw);
+  if (raw !== '' && !phone) {
+    res.status(400).json({ error: 'Enter a 10-digit US mobile number' });
+    return;
+  }
+  try {
+    const owner = await ownerPerson();
+    let merged = 0;
+    if (phone) {
+      const other = (await pool.query('SELECT * FROM people WHERE phone = $1 AND id <> $2', [phone, owner.id])).rows[0] as Person | undefined;
+      if (other?.claimed_at) {
+        res.status(409).json({ error: `${other.name} already signed in with that number` });
+        return;
+      }
+      if (other) {
+        merged = (await pool.query('UPDATE teams SET person_id = $1 WHERE person_id = $2', [owner.id, other.id])).rowCount ?? 0;
+        await resetSignIn(other).catch(() => undefined);
+        await pool.query('DELETE FROM people WHERE id = $1', [other.id]);
+      }
+    }
+    await pool.query('UPDATE people SET phone = $1 WHERE id = $2', [phone, owner.id]);
+    res.json({ phone, merged_teams: merged });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save your number' });
   }
 });
 
@@ -408,6 +468,10 @@ router.post('/people/:id/invite', authMiddleware, async (req: Request, res: Resp
 router.delete('/people/:id/login', authMiddleware, async (req: Request, res: Response) => {
   try {
     const person = await loadPerson(parseInt(req.params.id as string));
+    if (person?.is_owner) {
+      res.status(400).json({ error: 'That is you: the owner passkey is managed in Squawk' });
+      return;
+    }
     if (!person) {
       res.status(404).json({ error: 'Person not found' });
       return;
@@ -423,6 +487,10 @@ router.delete('/people/:id/login', authMiddleware, async (req: Request, res: Res
 router.delete('/people/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
     const person = await loadPerson(parseInt(req.params.id as string));
+    if (person?.is_owner) {
+      res.status(400).json({ error: 'That is you: the owner passkey is managed in Squawk' });
+      return;
+    }
     if (!person) {
       res.status(404).json({ error: 'Person not found' });
       return;

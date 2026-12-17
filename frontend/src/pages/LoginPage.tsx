@@ -36,7 +36,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [joinToken, setJoinToken] = useState<string | null>(() => sessionStorage.getItem(JOIN_TOKEN_KEY));
-  const { login, loginPlayer, isAdmin } = useAuth();
+  const { login, loginPlayer, logoutPlayer, isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -50,6 +50,8 @@ export default function LoginPage() {
   // 3. Session handed back by the callback in the fragment.
   useEffect(() => {
     if (adminToken) {
+      // The owner passkey replaces any personal session on this browser: the owner is one person too.
+      logoutPlayer();
       login(adminToken);
       navigate('/admin', { replace: true });
     } else if (playerToken) {

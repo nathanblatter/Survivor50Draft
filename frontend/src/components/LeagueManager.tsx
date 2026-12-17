@@ -21,8 +21,6 @@ interface Props {
   onDeleted: () => void;
   /** The site owner sees who runs the league and can hand it to a commissioner. */
   commissioners?: { id: number; name: string }[];
-  /** A commissioner who is a person (not the site owner) can take a team as their own. */
-  canClaimForSelf?: boolean;
 }
 
 /**
@@ -30,7 +28,7 @@ interface Props {
  * and who owns each team. Used by the site owner in Admin and by a league's own commissioner
  * on its Manage page; the server decides who is allowed.
  */
-export default function LeagueManager({ league, leagueBase, flash, onChanged, onDeleted, commissioners, canClaimForSelf }: Props) {
+export default function LeagueManager({ league, leagueBase, flash, onChanged, onDeleted, commissioners }: Props) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamName, setTeamName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -176,7 +174,7 @@ export default function LeagueManager({ league, leagueBase, flash, onChanged, on
           <p className="summary-desc">
             Add each owner's mobile number and text them. Someone new gets a one-time link to save a passkey with Face ID;
             someone who already has an account (from another league here) just gets this team added to it.
-            From then on only they can draft for their team.
+            From then on only they can draft for their team. A couple or friends running the league together? Make the other one a co-commissioner.
             {!logins.signin && ' Sign-in is not configured on this server.'}
             {logins.signin && !logins.texting && ' Texting is not set up on this server, so copy each link and send it yourself.'}
           </p>
@@ -186,7 +184,7 @@ export default function LeagueManager({ league, leagueBase, flash, onChanged, on
               <div key={t.team_id} className="login-row">
                 <div className="login-who">
                   <strong>{t.owner_name}{t.is_me ? ' (you)' : ''}</strong>
-                  <span className={`login-status ${status.ok ? 'ok' : ''}`}>{t.name} · {t.is_me ? 'On your account' : status.text}</span>
+                  <span className={`login-status ${status.ok ? 'ok' : ''}`}>{t.name} · {t.is_me ? 'On your account' : status.text}{t.is_host ? ' · commissioner' : t.is_cohost ? ' · co-commissioner' : ''}</span>
                 </div>
                 {t.is_me ? <span /> : (
                   <input className="form-input" type="tel" inputMode="tel" autoComplete="off" placeholder="Mobile number" aria-label={`${t.owner_name}'s mobile number`}
@@ -201,7 +199,13 @@ export default function LeagueManager({ league, leagueBase, flash, onChanged, on
                     </button>
                   )}
                   {!t.is_me && !t.claimed_at && <button className="btn btn-secondary btn-small" disabled={!logins.signin || working === t.team_id} onClick={() => invite(t, false)}>Copy link</button>}
-                  {canClaimForSelf && !t.is_me && !t.person_id && <button className="btn btn-secondary btn-small" onClick={() => run(() => api.claimTeamAsMine(t.team_id), `${t.name} is your team`)}>This is me</button>}
+                  {!t.is_me && !t.person_id && !logins.teams.some(x => x.is_me) && <button className="btn btn-secondary btn-small" onClick={() => run(() => api.claimTeamAsMine(t.team_id), `${t.name} is your team`)}>This is me</button>}
+                  {logins.can_cohost && t.person_id && !t.is_host && !(t.is_me && !t.is_cohost) && (
+                    <button className="btn btn-secondary btn-small" title="Co-commissioners can manage this league's teams, sign-ins and draft"
+                      onClick={() => run(() => api.setTeamCohost(t.team_id, !t.is_cohost), t.is_cohost ? `${t.owner_name} no longer co-runs this league` : `${t.owner_name} now co-runs this league`)}>
+                      {t.is_cohost ? 'Remove co-commissioner' : 'Make co-commissioner'}
+                    </button>
+                  )}
                   {!t.is_me && (t.claimed_at || t.invite_expires_at) && <button className="btn btn-danger btn-small" onClick={() => resetLogin(t)}>Reset</button>}
                 </div>
               </div>

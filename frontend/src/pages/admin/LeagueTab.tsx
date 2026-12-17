@@ -15,7 +15,19 @@ export default function LeagueTab() {
 
   const loadPeople = () => { api.getPeople().then(setPeople).catch(console.error); };
   useEffect(loadPeople, []);
-  const commissioners = (people?.people ?? []).filter(p => p.can_commission);
+  const commissioners = (people?.people ?? []).filter(p => p.can_commission && !p.is_owner);
+  const owner = people?.people.find(p => p.is_owner);
+  const [myPhone, setMyPhone] = useState('');
+  useEffect(() => { setMyPhone(owner?.phone ?? ''); }, [owner?.phone]);
+
+  const saveMyPhone = async () => {
+    if (myPhone.trim() === (owner?.phone ?? '')) return;
+    try {
+      const out = await api.setOwnerPhone(myPhone.trim());
+      loadPeople();
+      flash(out.merged_teams ? `Saved. ${out.merged_teams} team${out.merged_teams === 1 ? '' : 's'} someone had added under your number ${out.merged_teams === 1 ? 'is' : 'are'} yours now.` : 'Your number is saved');
+    } catch (err: any) { flash(err.message, 'error'); }
+  };
 
   const createLeague = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +129,12 @@ export default function LeagueTab() {
           );
         })}
         {commissioners.length === 0 && <div className="empty-state">Just you so far.</div>}
+        <label className="league-runner">
+          <span>Your own mobile number</span>
+          <input className="form-input" style={{ width: 'auto' }} type="tel" inputMode="tel" autoComplete="off" placeholder="So others can add you" value={myPhone}
+            onChange={e => setMyPhone(e.target.value)} onBlur={saveMyPhone} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          <span className="text-muted">When another commissioner adds you to their league by this number, the team lands on your owner sign-in: no second account.</span>
+        </label>
         <form className="admin-form-row" style={{ marginTop: '1rem' }} onSubmit={addCommissioner}>
           <input className="form-input" placeholder="Name" value={who} onChange={e => setWho(e.target.value)} />
           <input className="form-input" type="tel" inputMode="tel" autoComplete="off" placeholder="Mobile number" value={phone} onChange={e => setPhone(e.target.value)} />
