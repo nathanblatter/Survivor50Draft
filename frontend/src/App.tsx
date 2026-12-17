@@ -1,6 +1,7 @@
 import { Routes, Route, Link } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import { useShows } from './terms';
+import { Fragment, useEffect } from 'react';
+import { SIDE_SECTIONS, useSection } from './terms';
 import LandingPage from './pages/LandingPage';
 import ShowPage from './pages/ShowPage';
 import SeasonPage from './pages/SeasonPage';
@@ -18,7 +19,12 @@ import HallOfFamePage from './pages/HallOfFamePage';
 import BugReport from './components/BugReport';
 
 export default function App() {
-  const shows = useShows();
+  const section = useSection();
+  // Each section has its own name and skin; the class lets App.css re-theme everything under it.
+  useEffect(() => {
+    document.title = section.title;
+    SIDE_SECTIONS.forEach(s => document.body.classList.toggle(s.theme, s.slug === section.slug));
+  }, [section]);
   return (
     <div className="app">
       <Navbar />
@@ -45,15 +51,23 @@ export default function App() {
       </main>
       <footer className="footer">
         <div className="footer-inner">
-          <p className="footer-brand">🔥 Fantasy Draft Leagues</p>
+          <p className="footer-brand">{section.emoji} {section.title}</p>
           <p className="footer-links">
-            {shows.map(s => (
-              <span key={s.slug}>
-                <Link to={`/${s.slug}`} className="footer-link">{s.name}</Link>
-                <span className="footer-sep"> · </span>
-              </span>
-            ))}
-            <Link to="/hall-of-fame" className="footer-link">Hall of Fame</Link>
+            <Link to={`/${section.slug}`} className="footer-link">Seasons</Link>
+            <span className="footer-sep">·</span>
+            {section.slug === 'survivor' ? (
+              <>
+                <Link to="/hall-of-fame" className="footer-link">Hall of Fame</Link>
+                {SIDE_SECTIONS.map(s => (
+                  <Fragment key={s.slug}>
+                    <span className="footer-sep">·</span>
+                    <Link to={`/${s.slug}`} className="footer-link">{s.label}</Link>
+                  </Fragment>
+                ))}
+              </>
+            ) : (
+              <Link to="/" className="footer-link">Survivor</Link>
+            )}
             <span className="footer-sep">·</span>
             <Link to="/login" className="footer-link">Admin</Link>
           </p>

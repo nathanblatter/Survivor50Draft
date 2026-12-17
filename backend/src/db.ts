@@ -191,6 +191,7 @@ export async function initDB() {
       CREATE INDEX IF NOT EXISTS idx_scoring_events_episode ON scoring_events(episode);
       CREATE INDEX IF NOT EXISTS idx_team_players_player ON team_players(player_id);
       ALTER TABLE leagues ADD COLUMN IF NOT EXISTS roster_size INTEGER;
+      ALTER TABLE teams ADD COLUMN IF NOT EXISTS takes_leftovers BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS seconds_per_pick INTEGER;
       ALTER TABLE scoring_events ADD COLUMN IF NOT EXISTS is_neutral BOOLEAN NOT NULL DEFAULT FALSE;

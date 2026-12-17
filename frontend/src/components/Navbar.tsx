@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
-import { termsOf, useShows } from '../terms';
+import { termsOf, useSection } from '../terms';
 
 export default function Navbar() {
   const { isAdmin, logout } = useAuth();
   const { show, season, league, leagueBase } = useAppContext();
   const location = useLocation();
-  const shows = useShows();
+  const section = useSection();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showCopied, setShowCopied] = useState(false);
 
@@ -32,13 +32,13 @@ export default function Navbar() {
       <nav className="navbar">
         <div className="navbar-inner">
           <Link to={inLeague ? leagueBase : '/'} className="nav-logo">
-            <span className="logo-fire">{inLeague ? termsOf(show).emoji : '🔥'}</span>
+            <span className="logo-fire">{inLeague ? termsOf(show).emoji : section.emoji}</span>
             <div className="logo-text-group">
               <span className="logo-text">
-                {inLeague ? `${show!.name.toUpperCase()} ${season!.season_number}` : 'FANTASY'}
+                {inLeague ? `${show!.name.toUpperCase()} ${season!.season_number}` : section.brand}
               </span>
               <span className="logo-sub">
-                {inLeague ? league!.name : 'DRAFT LEAGUES'}
+                {inLeague ? league!.name : 'FANTASY DRAFT'}
               </span>
             </div>
           </Link>
@@ -69,8 +69,8 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                {shows.map(s => <Link key={s.slug} to={`/${s.slug}`} className={isActive(`/${s.slug}`)} onClick={close}>{s.name}</Link>)}
-                <Link to="/hall-of-fame" className={isActive('/hall-of-fame')} onClick={close}>Hall of Fame</Link>
+                <Link to={`/${section.slug}`} className={isActive(`/${section.slug}`)} onClick={close}>Seasons</Link>
+                {section.slug === 'survivor' && <Link to="/hall-of-fame" className={isActive('/hall-of-fame')} onClick={close}>Hall of Fame</Link>}
               </>
             )}
             {isAdmin && (

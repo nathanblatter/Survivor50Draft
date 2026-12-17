@@ -1,22 +1,16 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
-import jwt from 'jsonwebtoken';
-import { authMiddleware } from '../middleware/auth';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'fantasydraft-secret-key';
-
-function hasAdminToken(auth?: string): boolean {
-  if (!auth?.startsWith('Bearer ')) return false;
-  try { jwt.verify(auth.slice(7), JWT_SECRET); return true; } catch { return false; }
-}
+import { authMiddleware, hasAdminToken } from '../middleware/auth';
 
 const router = Router();
 
 interface LeagueDraftInfo {
   cast_count: number;
   roster_size: number | null;
-  team_ids_in_order: number[]; // teams with a draft_order, ascending
+  team_ids_in_order: number[]; // drafting teams with a draft_order, ascending
+  /** Teams that draft. A leftovers team (takes_leftovers) sits out and is handed whoever is undrafted at the end. */
   team_count: number;
+  leftovers_team_id: number | null;
 }
 
 async function leagueInfo(leagueId: number | string): Promise<LeagueDraftInfo | null> {
@@ -24,12 +18,14 @@ async function leagueInfo(leagueId: number | string): Promise<LeagueDraftInfo | 
     SELECT s.cast_count, l.roster_size FROM leagues l JOIN seasons s ON s.id = l.season_id WHERE l.id = $1
   `, [leagueId]);
   if (r.rows.length === 0) return null;
-  const teams = await pool.query('SELECT id, draft_order FROM teams WHERE league_id = $1 ORDER BY draft_order NULLS LAST, id', [leagueId]);
+  const all = await pool.query('SELECT id, draft_order, takes_leftovers FROM teams WHERE league_id = $1 ORDER BY draft_order NULLS LAST, id', [leagueId]);
+  const teams = { rows: all.rows.filter((t: any) => !t.takes_leftovers) };
   return {
     cast_count: r.rows[0].cast_count,
     roster_size: r.rows[0].roster_size,
     team_ids_in_order: teams.rows.filter((t: any) => t.draft_order !== null).map((t: any) => t.id),
     team_count: teams.rows.length,
+    leftovers_team_id: all.rows.find((t: any) => t.takes_leftovers)?.id ?? null,
   };
 }
 
@@ -55,7 +51,7 @@ async function buildState(leagueId: number | string) {
   const info = await leagueInfo(leagueId);
   if (!info) return null;
   const picks = await pool.query(`
-    SELECT COUNT(*)::int as n FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.league_id = $1
+    SELECT COUNT(*)::int as n FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.league_id = $1 AND NOT t.takes_leftovers
   `, [leagueId]);
   const pickNumber = picks.rows[0].n + 1;
   const size = rosterSize(info);
@@ -73,6 +69,7 @@ async function buildState(leagueId: number | string) {
     order_set: ordered,
     on_the_clock_team_id: onTheClock,
     order: info.team_ids_in_order,
+    leftovers_team_id: info.leftovers_team_id,
   };
 }
 
@@ -96,13 +93,13 @@ router.post('/leagues/:leagueId/draft/order', authMiddleware, async (req: Reques
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const teams = await client.query('SELECT id FROM teams WHERE league_id = $1 ORDER BY draft_order NULLS LAST, id', [leagueId]);
+    const teams = await client.query('SELECT id FROM teams WHERE league_id = $1 AND NOT takes_leftovers ORDER BY draft_order NULLS LAST, id', [leagueId]);
     let ids: number[] = teams.rows.map((t: any) => t.id);
     if (Array.isArray(team_ids) && team_ids.length) {
       const valid = new Set(ids);
       if (team_ids.some((id: number) => !valid.has(id)) || new Set(team_ids).size !== ids.length) {
         await client.query('ROLLBACK');
-        res.status(400).json({ error: 'team_ids must include every team in the league exactly once' });
+        res.status(400).json({ error: 'team_ids must include every drafting team in the league exactly once' });
         return;
       }
       ids = team_ids;
@@ -189,10 +186,15 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
     // Serialize picks per league so two simultaneous picks can't both take the same player.
     await client.query('SELECT pg_advisory_xact_lock($1)', [leagueId]);
 
-    const teamCheck = await client.query('SELECT id FROM teams WHERE id = $1 AND league_id = $2', [team_id, leagueId]);
+    const teamCheck = await client.query('SELECT id, name, takes_leftovers FROM teams WHERE id = $1 AND league_id = $2', [team_id, leagueId]);
     if (teamCheck.rows.length === 0) {
       await client.query('ROLLBACK');
       res.status(400).json({ error: 'Team not found in this league' });
+      return;
+    }
+    if (teamCheck.rows[0].takes_leftovers) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: `${teamCheck.rows[0].name} doesn't draft: it gets whoever is left at the end` });
       return;
     }
     const playerCheck = await client.query(`
@@ -240,6 +242,16 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
       [team_id, player_id, pickNumber]
     );
     const complete = state.total_picks > 0 && pickNumber >= state.total_picks;
+    if (complete && state.leftovers_team_id) {
+      // The draft is over: everyone nobody picked goes to the leftovers team, in cast order.
+      await client.query(`
+        INSERT INTO team_players (team_id, player_id, pick_number)
+        SELECT $1, p.id, $3 + ROW_NUMBER() OVER (ORDER BY p.name)
+        FROM players p JOIN leagues l ON l.season_id = p.season_id
+        WHERE l.id = $2 AND NOT EXISTS (
+          SELECT 1 FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE tp.player_id = p.id AND t.league_id = $2
+        )`, [state.leftovers_team_id, leagueId, pickNumber]);
+    }
     await client.query(
       `INSERT INTO draft_state (league_id, is_active, is_complete, current_pick)
        VALUES ($1, $2, $3, $4)
@@ -268,6 +280,17 @@ router.delete('/leagues/:leagueId/draft/pick/:playerId', authMiddleware, async (
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [parseInt(leagueId as string)]);
+    const onLeftovers = await client.query(`
+      SELECT 1 FROM team_players tp JOIN teams t ON t.id = tp.team_id
+      WHERE tp.player_id = $1 AND t.league_id = $2 AND t.takes_leftovers
+    `, [playerId, leagueId]);
+    if (onLeftovers.rows.length) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: 'That player was a leftover, not a pick. Undo a drafted pick instead and the leftovers are handed out again when the draft finishes.' });
+      return;
+    }
+    // Reopening the draft puts the leftovers back in the pool.
+    await client.query('DELETE FROM team_players WHERE team_id IN (SELECT id FROM teams WHERE league_id = $1 AND takes_leftovers)', [leagueId]);
     const del = await client.query(`
       DELETE FROM team_players WHERE player_id = $1 AND team_id IN (SELECT id FROM teams WHERE league_id = $2)
       RETURNING pick_number

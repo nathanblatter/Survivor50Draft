@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, hasAdminToken } from '../middleware/auth';
 import { teamWeeks } from '../lib/teamMood';
 
 const router = Router();
@@ -52,7 +52,7 @@ router.get('/leagues/:leagueId/teams', async (req: Request, res: Response) => {
 router.post('/leagues/:leagueId/teams', async (req: Request, res: Response) => {
   try {
     const { leagueId } = req.params;
-    const { name, owner_name, draft_order } = req.body;
+    const { name, owner_name, draft_order, takes_leftovers } = req.body;
     if (!name || !owner_name) {
       res.status(400).json({ error: 'name and owner_name are required' });
       return;
@@ -62,9 +62,16 @@ router.post('/leagues/:leagueId/teams', async (req: Request, res: Response) => {
       res.status(404).json({ error: 'League not found' });
       return;
     }
+    // A leftovers team (one per league) sits out the draft and is handed everyone left undrafted. Commissioner only.
+    const leftovers = Boolean(takes_leftovers);
+    if (leftovers) {
+      if (!hasAdminToken(req.headers.authorization)) { res.status(401).json({ error: 'Only the commissioner can create a leftovers team' }); return; }
+      const dup = await pool.query('SELECT 1 FROM teams WHERE league_id = $1 AND takes_leftovers', [leagueId]);
+      if (dup.rows.length) { res.status(409).json({ error: 'This league already has a leftovers team' }); return; }
+    }
     const result = await pool.query(
-      'INSERT INTO teams (league_id, name, owner_name, draft_order) VALUES ($1, $2, $3, $4) RETURNING *',
-      [leagueId, String(name).trim(), String(owner_name).trim(), draft_order || null]
+      'INSERT INTO teams (league_id, name, owner_name, draft_order, takes_leftovers) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [leagueId, String(name).trim(), String(owner_name).trim(), leftovers ? null : draft_order || null, leftovers]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {

@@ -3379,3 +3379,36 @@ body.has-sticky-bar .s50-launch { bottom: calc(5.25rem + env(safe-area-inset-bot
 .neutral-badge { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.4rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.65rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); vertical-align: middle; }
 .ep-neutral-toggle { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border: 1px dashed var(--border); border-radius: 8px; background: rgba(240,199,94,0.05); }
 .extraction-subhead { margin: 1rem 0 0.4rem; font-size: 1rem; }
+
+/* ── The Traitors section ──
+   Everything under /traitors gets this skin (App.tsx puts the class on <body>): the castle at
+   night instead of the campfire. Only the palette changes; layout and components are shared. */
+body.theme-traitors {
+  --gold: #C9A227;
+  --gold-bright: #E8C95A;
+  --fire-orange: #A3152B;
+  --fire-red: #D4263F;
+  --earth-brown: #4A1420;
+  --dark-wood: #1E0F18;
+  --jungle-dark: #0E0A14;
+  --bg-primary: #09070D;
+  --bg-card: #15101B;
+  --bg-card-hover: #1F1727;
+  --bg-input: #18121F;
+  --border: #33243A;
+  --border-light: #4A3552;
+  --text-primary: #EFE7F2;
+  --text-secondary: #A99AB0;
+  --text-muted: #77697E;
+  --font-display: 'Cinzel', 'Teko', serif;
+  background-image:
+    radial-gradient(ellipse at 20% 40%, rgba(163, 21, 43, 0.08) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 15%, rgba(90, 50, 120, 0.08) 0%, transparent 50%);
+}
+body.theme-traitors .navbar { background: linear-gradient(180deg, #120C18 0%, #09070D 100%); }
+/* Cinzel is wider than Teko: pull the display sizes and tracking in so headings keep their footprint. */
+body.theme-traitors h1, body.theme-traitors h2, body.theme-traitors h3,
+body.theme-traitors .hero-title, body.theme-traitors .page-title, body.theme-traitors .section-title,
+body.theme-traitors .logo-text, body.theme-traitors .nav-link, body.theme-traitors .btn { letter-spacing: 0.06em; }
+body.theme-traitors .hero-title { font-size: clamp(2rem, 7vw, 4rem); }
+body.theme-traitors .page-title { font-size: clamp(1.6rem, 5vw, 2.6rem); }

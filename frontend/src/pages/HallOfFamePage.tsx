@@ -7,7 +7,7 @@ export default function HallOfFamePage() {
   const [entries, setEntries] = useState<HallOfFameEntry[] | null>(null);
 
   useEffect(() => {
-    api.getHallOfFame().then(setEntries).catch(() => setEntries([]));
+    api.getHallOfFame('survivor').then(setEntries).catch(() => setEntries([]));
   }, []);
 
   if (!entries) return <div className="loading">Loading...</div>;

@@ -3,6 +3,12 @@ import jwt from 'jsonwebtoken';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fantasydraft-secret-key';
 
+/** True when the request carries a valid commissioner token (for routes that are open but do more for the commissioner). */
+export function hasAdminToken(auth?: string): boolean {
+  if (!auth?.startsWith('Bearer ')) return false;
+  try { jwt.verify(auth.slice(7), JWT_SECRET); return true; } catch { return false; }
+}
+
 export interface AuthRequest extends Request {
   isAdmin?: boolean;
 }

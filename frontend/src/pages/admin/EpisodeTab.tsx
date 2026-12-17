@@ -281,7 +281,7 @@ export default function EpisodeTab() {
       <section className="ep-step optional">
         <header className="ep-step-head clickable" onClick={() => setShowSources(s => !s)}>
           <span className="ep-step-num">✨</span>
-          <div><h3>Pre-fill from Wikipedia and recaps <span className="text-muted">(optional)</span></h3><p>Votes, challenge wins and journeys come straight from Wikipedia's tables; paste an EW / Parade recap for idols, food and alliances. You tick what's right.</p></div>
+          <div><h3>Pre-fill from Wikipedia and recaps <span className="text-muted">(optional)</span></h3><p>{has('tribe_wins_immunity') ? "Votes, challenge wins and journeys come straight from Wikipedia's tables; paste an EW / Parade recap for idols, food and alliances." : "Paste a recap link or its text and Claude proposes the murders, the banishment, the votes and the mission results, checked against the season's Wikipedia page."} You tick what's right.</p></div>
           <span className="ep-section-chev">{showSources ? '▾' : '▸'}</span>
         </header>
         {showSources && (

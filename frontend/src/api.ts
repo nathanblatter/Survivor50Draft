@@ -58,8 +58,8 @@ export const api = {
   },
 
   // Landing / archive
-  getFeatured: () => request<Featured | null>('/featured'),
-  getHallOfFame: () => request<HallOfFameEntry[]>('/hall-of-fame'),
+  getFeatured: (show?: string) => request<Featured | null>(`/featured${show ? `?show=${show}` : ''}`),
+  getHallOfFame: (show?: string) => request<HallOfFameEntry[]>(`/hall-of-fame${show ? `?show=${show}` : ''}`),
   getSeasonRecap: (leagueId: number) => request<SeasonRecap>(`/leagues/${leagueId}/recap`),
 
   // Shows

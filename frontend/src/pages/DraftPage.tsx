@@ -77,13 +77,15 @@ export default function DraftPage() {
     if (lastPickCount.current !== null && draftedCount > lastPickCount.current) {
       const latest = [...players].filter(p => p.pick_number).sort((a, b) => (b.pick_number || 0) - (a.pick_number || 0))[0];
       const team = teams.find(t => t.id === latest?.team_id);
-      if (latest && team && team.id !== myTeam) flash(`${team.name} drafted ${latest.name}`);
+      if (latest && team && team.id !== myTeam) flash(team.takes_leftovers ? `Everyone left over goes to ${team.name}` : `${team.name} drafted ${latest.name}`);
     }
     lastPickCount.current = draftedCount;
   }, [draftedCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const available = players.filter(p => !p.team_id);
   const myTeamObj = teams.find(t => t.id === myTeam);
+  const drafting = teams.filter(t => !t.takes_leftovers);
+  const leftoversTeam = teams.find(t => t.takes_leftovers);
   const selectedPlayerObj = players.find(p => p.id === selectedPlayer);
   const onClock = state?.on_the_clock_team_id ? teams.find(t => t.id === state.on_the_clock_team_id) : null;
   const myTurn = Boolean(state?.is_active && onClock && onClock.id === myTeam);
@@ -166,7 +168,7 @@ export default function DraftPage() {
     <div className="draft-page">
       <h1 className="page-title">THE DRAFT</h1>
       <p className="page-subtitle">
-        {rosterSize > 0 ? `${teams.length} teams · ${rosterSize} picks each · snake order` : `${teams.length} team${teams.length === 1 ? '' : 's'} so far`}
+        {rosterSize > 0 ? `${drafting.length} teams · ${rosterSize} picks each · snake order` : `${drafting.length} team${drafting.length === 1 ? '' : 's'} so far`}{leftoversTeam ? ` · everyone left over goes to ${leftoversTeam.name}` : ''}
       </p>
 
       {/* Status strip */}
@@ -241,7 +243,7 @@ export default function DraftPage() {
               </div>
               {!myTeam && (
                 <div className="team-picker">
-                  {teams.map(t => (
+                  {teams.filter(t => !t.takes_leftovers).map(t => (
                     <button key={t.id} className="team-pick-btn" onClick={() => setMyTeam(t.id)}>
                       <strong>{t.name}</strong>
                       <span>{t.owner_name}</span>
@@ -371,7 +373,7 @@ export default function DraftPage() {
                 <div className="draft-team-header">
                   <div>
                     <h3>{team.draft_order ? <span className="draft-team-order">{ordinal(team.draft_order)}</span> : null}{team.name}</h3>
-                    <span className="draft-team-owner">{team.owner_name} · {team.players?.length || 0}{rosterSize ? `/${rosterSize}` : ''}</span>
+                    <span className="draft-team-owner">{team.owner_name} · {team.takes_leftovers ? `gets whoever is left${team.players?.length ? ` (${team.players.length})` : ''}` : `${team.players?.length || 0}${rosterSize ? `/${rosterSize}` : ''}`}</span>
                   </div>
                   {isAdmin && (
                     <button onClick={() => { if (window.confirm(`Delete ${team.name} and all its picks?`)) adminAction(() => api.deleteTeam(team.id), 'Team deleted'); }} className="btn-icon delete-btn" title="Delete team">✕</button>
@@ -383,13 +385,13 @@ export default function DraftPage() {
                   ) : (
                     team.players.map((p, idx) => (
                       <div key={p.id} className="draft-pick-item" style={{ borderLeftColor: getTribeColor(p.tribe) }}>
-                        <span className="draft-pick-num">R{idx + 1}</span>
+                        <span className="draft-pick-num">{team.takes_leftovers ? '·' : `R${idx + 1}`}</span>
                         <span className="draft-pick-name">{p.name}</span>
                         <span className="draft-pick-tribe" style={{ color: getTribeColor(p.tribe) }}>{p.tribe}</span>
                       </div>
                     ))
                   )}
-                  {rosterSize > (team.players?.length || 0) && Array.from({ length: rosterSize - (team.players?.length || 0) }).map((_, i) => (
+                  {!team.takes_leftovers && rosterSize > (team.players?.length || 0) && Array.from({ length: rosterSize - (team.players?.length || 0) }).map((_, i) => (
                     <div key={`empty-${i}`} className="draft-empty-slot small">R{(team.players?.length || 0) + i + 1}</div>
                   ))}
                 </div>

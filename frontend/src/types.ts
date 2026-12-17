@@ -107,6 +107,8 @@ export interface Team {
   name: string;
   owner_name: string;
   draft_order: number | null;
+  /** Sits out the draft and is handed everyone left undrafted when it ends. */
+  takes_leftovers?: boolean;
   players: Player[];
   total_score: number;
   week?: TeamWeek | null;

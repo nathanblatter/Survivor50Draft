@@ -9,7 +9,8 @@ const router = Router();
  * GET /api/featured — the league the landing page should send people to:
  * the active, incomplete season that premiered (or premieres) most recently, and its first league.
  */
-router.get('/featured', async (_req: Request, res: Response) => {
+router.get('/featured', async (req: Request, res: Response) => {
+  const show = typeof req.query.show === 'string' ? req.query.show : null;
   try {
     const result = await pool.query(`
       SELECT s.id as season_id, s.season_number, s.name as season_name, s.premiere_date, s.current_episode,
@@ -20,10 +21,10 @@ router.get('/featured', async (_req: Request, res: Response) => {
       LEFT JOIN LATERAL (
         SELECT * FROM leagues WHERE season_id = s.id ORDER BY id LIMIT 1
       ) l ON true
-      WHERE s.is_active AND NOT s.is_complete
+      WHERE s.is_active AND NOT s.is_complete AND ($1::text IS NULL OR sh.slug = $1)
       ORDER BY s.premiere_date DESC NULLS LAST, s.id DESC
       LIMIT 1
-    `);
+    `, [show]);
     const featured = result.rows[0];
     res.json(featured ? { ...featured, terms: showProfile(featured.show_slug).terms } : null);
   } catch (err) {
@@ -35,7 +36,8 @@ router.get('/featured', async (_req: Request, res: Response) => {
 /**
  * GET /api/hall-of-fame — completed seasons with each league's champion.
  */
-router.get('/hall-of-fame', async (_req: Request, res: Response) => {
+router.get('/hall-of-fame', async (req: Request, res: Response) => {
+  const show = typeof req.query.show === 'string' ? req.query.show : null;
   try {
     const leagues = await pool.query(`
       SELECT l.id as league_id, l.name as league_name, l.invite_code,
@@ -44,9 +46,9 @@ router.get('/hall-of-fame', async (_req: Request, res: Response) => {
       FROM leagues l
       JOIN seasons s ON s.id = l.season_id
       JOIN shows sh ON sh.id = s.show_id
-      WHERE s.is_complete
+      WHERE s.is_complete AND ($1::text IS NULL OR sh.slug = $1)
       ORDER BY s.season_number DESC, l.id
-    `);
+    `, [show]);
     const out = [];
     for (const l of leagues.rows) {
       const teams = await getTeamsWithScores(l.league_id);
