@@ -3428,11 +3428,11 @@ body.theme-traitors .page-title { font-size: clamp(1.6rem, 5vw, 2.6rem); }
 .standing-row.mine, .team-card-link.mine .team-card { border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
 .player-card.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .team-pick-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.login-row { display: grid; grid-template-columns: minmax(8rem, 1.2fr) minmax(9rem, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+.login-row { display: grid; grid-template-columns: minmax(8rem, 1fr) 11rem 19rem; gap: 0.6rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--border); }
 .login-row:first-of-type { border-top: 0; }
 .login-row .login-who { display: flex; flex-direction: column; }
 .login-row .login-status { font-size: 0.8rem; color: var(--text-muted); }
 .login-row .login-status.ok { color: #6fcf7f; }
-.login-row .login-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
+.login-row .login-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-start; }
 .login-preview { margin: 0.75rem 0 0; padding: 0.75rem 1rem; border: 1px dashed var(--border-light); border-radius: var(--radius); font-size: 0.85rem; color: var(--text-secondary); word-break: break-word; }
 @media (max-width: 640px) { .login-row { grid-template-columns: 1fr; } .login-row .login-actions { justify-content: flex-start; } }

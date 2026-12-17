@@ -42,7 +42,8 @@ async function loadTeam(teamId: number): Promise<TeamRow | null> {
 /** The text a team owner gets. Kept short: one segment plus the link. */
 export function inviteText(team: Pick<TeamRow, 'owner_name' | 'name' | 'show_name' | 'season_number'>, link: string): string {
   const first = team.owner_name.trim().split(/\s+/)[0];
-  return `${first}, you're in Nathan's ${team.show_name} ${team.season_number} fantasy draft. Tap to claim team "${team.name}" with Face ID: ${link}`;
+  const show = team.show_name.replace(/^The /, '');
+  return `${first}, you're in Nathan's ${show} ${team.season_number} fantasy draft. Tap to claim team "${team.name}" and set up Face ID sign-in: ${link}`;
 }
 
 // ── GET /api/leagues/:leagueId/logins ── every drafting team's sign-in status
