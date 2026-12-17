@@ -7,6 +7,11 @@ export interface EventInput {
   notes?: string | null;
   /** For `placement` events: the finishing position (1 = winner). */
   placement?: number | null;
+  /**
+   * For `placement` events: how many players share this finish (e.g. 2 for co-runners-up).
+   * Each gets the average of the tied places' points; all are stored with the same `placement`.
+   */
+  tied?: number | null;
   /** Legacy alias for placement (older admin UI sent placement as custom_points). */
   custom_points?: number | null;
   /**
@@ -77,7 +82,12 @@ export async function insertEvents(client: PoolClient, seasonId: number, events:
       if (!Number.isInteger(placement) || placement < 1 || placement > season.cast_count) {
         throw new ScoringError(`Placement must be between 1 and ${season.cast_count}`);
       }
-      points = season.cast_count + 1 - placement;
+      const tied = e.tied == null ? 1 : Number(e.tied);
+      if (!Number.isInteger(tied) || tied < 1 || placement + tied - 1 > season.cast_count) {
+        throw new ScoringError('tied must be a whole number of players sharing the placement');
+      }
+      // A tie splits the points of the places it covers: two co-runners-up average 2nd and 3rd.
+      points = season.cast_count + 1 - placement - (tied - 1) / 2;
       await client.query(
         'UPDATE players SET placement = $1, is_eliminated = $2 WHERE id = $3',
         [placement, placement > 1, e.player_id]
