@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { leaguePath, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
 import { termsOf, useSection } from '../terms';
 
 export default function Navbar() {
-  const { isAdmin, logout, me, logoutPlayer } = useAuth();
-  const myLeague = me ? leaguePath(me) : '';
+  const { isAdmin, logout, me, logoutPlayer, runsLeague } = useAuth();
   const { show, season, league, leagueBase } = useAppContext();
   const location = useLocation();
   const section = useSection();
@@ -64,6 +63,7 @@ export default function Navbar() {
                 {season!.is_complete && (
                   <Link to={`${leagueBase}/recap`} className={isActive(`${leagueBase}/recap`)} onClick={close}>Recap</Link>
                 )}
+                {runsLeague(league!.id) && <Link to={`${leagueBase}/manage`} className={isActive(`${leagueBase}/manage`)} onClick={close}>Manage</Link>}
                 <button onClick={() => { handleShareLink(); close(); }} className="nav-btn share-btn" title="Copy league link">
                   {showCopied ? '✓ Copied!' : '🔗 Invite'}
                 </button>
@@ -76,8 +76,8 @@ export default function Navbar() {
             )}
             {me && (
               <>
-                <Link to={`${myLeague}/team/${me.team.id}`} className={`${isActive(`${myLeague}/team/${me.team.id}`)} nav-me`} onClick={close} title={`Signed in as ${me.team.owner_name}`}>
-                  {me.team.name}
+                <Link to="/me" className={`${isActive('/me')} nav-me`} onClick={close} title="Your teams and leagues">
+                  {me.person.name.split(' ')[0]}
                 </Link>
                 {!isAdmin && <button onClick={() => { logoutPlayer(); close(); }} className="nav-btn logout-btn">Sign out</button>}
               </>

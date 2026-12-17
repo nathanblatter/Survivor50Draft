@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, JOIN_TOKEN_KEY } from '../api';
-import { leaguePath, useAuth } from '../context/AuthContext';
+import { homePath, useAuth } from '../context/AuthContext';
 import { decodeAssertionOptions, decodeCreationOptions, dismissed, encodeAssertion, encodeAttestation } from '../webauthn';
 
 /**
@@ -17,7 +17,7 @@ import { decodeAssertionOptions, decodeCreationOptions, dismissed, encodeAsserti
  *    - otherwise "Sign in with your passkey" (team owner) or "Commissioner sign-in" (owner).
  *    Each ends by following `redirect_to` (Squawk → our /api/auth/callback).
  * 3. The callback lands on /login#token=… (commissioner → /admin) or /login#player=…
- *    (team owner → their league's draft room).
+ *    (anyone else → their league's draft room, or /me when they have more than one thing).
  */
 
 const CALLBACK_ERRORS: Record<string, string> = {
@@ -55,7 +55,7 @@ export default function LoginPage() {
     } else if (playerToken) {
       sessionStorage.removeItem(JOIN_TOKEN_KEY);
       loginPlayer(playerToken).then(mine => {
-        if (mine) navigate(`${leaguePath(mine)}/draft`, { replace: true });
+        if (mine) navigate(homePath(mine), { replace: true });
         else {
           setError(CALLBACK_ERRORS.no_team);
           navigate('/login', { replace: true });
@@ -161,10 +161,10 @@ export default function LoginPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-torch">{joining ? '🔑' : '🔥'}</div>
-        <h1 className="login-title">{joining ? 'CLAIM YOUR TEAM' : 'SIGN IN'}</h1>
+        <h1 className="login-title">{joining ? 'SET UP SIGN-IN' : 'SIGN IN'}</h1>
         <p className="login-subtitle">
           {joining
-            ? 'Save a passkey on this phone. It signs you in as your team all season: no password, just Face ID.'
+            ? 'Save a passkey on this phone. It signs you in all season, in every league you are in: no password, just Face ID.'
             : 'Team owners and the commissioner sign in with a passkey.'}
         </p>
         <div className="login-form">

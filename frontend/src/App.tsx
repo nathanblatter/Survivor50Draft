@@ -12,6 +12,8 @@ import ScoreboardPage from './pages/ScoreboardPage';
 import TeamDetailPage from './pages/TeamDetailPage';
 import LoginPage from './pages/LoginPage';
 import JoinPage from './pages/JoinPage';
+import MyPage from './pages/MyPage';
+import ManagePage from './pages/ManagePage';
 import DraftPage from './pages/DraftPage';
 import AdminPage from './pages/admin/AdminPage';
 import GameStatePage from './pages/GameStatePage';
@@ -35,6 +37,7 @@ export default function App() {
           <Route path="/hall-of-fame" element={<HallOfFamePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/join" element={<JoinPage />} />
+          <Route path="/me" element={<MyPage />} />
           <Route path="/admin" element={<AdminPage />} />
 
           <Route path="/:showSlug" element={<ShowPage />} />
@@ -44,6 +47,7 @@ export default function App() {
             <Route index element={<HomePage />} />
             <Route path="cast" element={<CastPage />} />
             <Route path="draft" element={<DraftPage />} />
+            <Route path="manage" element={<ManagePage />} />
             <Route path="scoreboard" element={<ScoreboardPage />} />
             <Route path="gamestate" element={<GameStatePage />} />
             <Route path="recap" element={<RecapPage />} />

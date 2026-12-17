@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
-import { authMiddleware, whoIs } from '../middleware/auth';
+import { actorOf, leagueCommissioner, runsLeague } from '../lib/access';
 
 const router = Router();
 
@@ -87,7 +87,7 @@ router.get('/leagues/:leagueId/draft/state', async (req: Request, res: Response)
 
 // ── POST /api/leagues/:leagueId/draft/order — set/randomize draft order ──
 // body: { team_ids?: number[]; randomize?: boolean; roster_size?: number|null; seconds_per_pick?: number|null; snake?: boolean }
-router.post('/leagues/:leagueId/draft/order', authMiddleware, async (req: Request, res: Response) => {
+router.post('/leagues/:leagueId/draft/order', leagueCommissioner, async (req: Request, res: Response) => {
   const leagueId = parseInt(req.params.leagueId as string);
   const { team_ids, randomize, roster_size, seconds_per_pick, snake } = req.body;
   const client = await pool.connect();
@@ -135,7 +135,7 @@ router.post('/leagues/:leagueId/draft/order', authMiddleware, async (req: Reques
 });
 
 // ── POST /api/leagues/:leagueId/draft/start ──
-router.post('/leagues/:leagueId/draft/start', authMiddleware, async (req: Request, res: Response) => {
+router.post('/leagues/:leagueId/draft/start', leagueCommissioner, async (req: Request, res: Response) => {
   try {
     const leagueId = parseInt(req.params.leagueId as string);
     const info = await leagueInfo(leagueId);
@@ -160,7 +160,7 @@ router.post('/leagues/:leagueId/draft/start', authMiddleware, async (req: Reques
 });
 
 // ── POST /api/leagues/:leagueId/draft/pause ──
-router.post('/leagues/:leagueId/draft/pause', authMiddleware, async (req: Request, res: Response) => {
+router.post('/leagues/:leagueId/draft/pause', leagueCommissioner, async (req: Request, res: Response) => {
   try {
     await pool.query('UPDATE draft_state SET is_active = false, pick_deadline = NULL, updated_at = NOW() WHERE league_id = $1', [req.params.leagueId]);
     res.json(await buildState(req.params.leagueId as string));
@@ -179,23 +179,25 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
     res.status(400).json({ error: 'team_id and player_id are required' });
     return;
   }
-  const who = whoIs(req.headers.authorization);
-  const isAdmin = who.kind === 'admin';
+  const actor = await actorOf(req).catch(() => null);
+  // The site owner or this league's commissioner: may pick for anyone, out of turn.
+  const isAdmin = await runsLeague(actor, leagueId).catch(() => false);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // Serialize picks per league so two simultaneous picks can't both take the same player.
     await client.query('SELECT pg_advisory_xact_lock($1)', [leagueId]);
 
-    const teamCheck = await client.query('SELECT id, name, takes_leftovers FROM teams WHERE id = $1 AND league_id = $2', [team_id, leagueId]);
+    const teamCheck = await client.query('SELECT id, name, takes_leftovers, person_id FROM teams WHERE id = $1 AND league_id = $2', [team_id, leagueId]);
     if (teamCheck.rows.length === 0) {
       await client.query('ROLLBACK');
       res.status(400).json({ error: 'Team not found in this league' });
       return;
     }
     // A team whose owner has signed in with a passkey is theirs alone to pick for.
-    const claimed = await client.query('SELECT 1 FROM team_logins WHERE team_id = $1 AND claimed_at IS NOT NULL', [team_id]);
-    if (claimed.rows.length > 0 && !isAdmin && !(who.kind === 'player' && who.teamId === Number(team_id))) {
+    const ownerId: number | null = teamCheck.rows[0].person_id;
+    const claimed = ownerId === null ? { rows: [] } : await client.query('SELECT 1 FROM people WHERE id = $1 AND claimed_at IS NOT NULL', [ownerId]);
+    if (claimed.rows.length > 0 && !isAdmin && !(actor && !actor.admin && actor.person.id === ownerId)) {
       await client.query('ROLLBACK');
       res.status(403).json({ error: `${teamCheck.rows[0].name} is claimed: only its owner can pick for it. Sign in with your passkey.` });
       return;
@@ -282,7 +284,7 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
 });
 
 // ── DELETE /api/leagues/:leagueId/draft/pick/:playerId ──
-router.delete('/leagues/:leagueId/draft/pick/:playerId', authMiddleware, async (req: Request, res: Response) => {
+router.delete('/leagues/:leagueId/draft/pick/:playerId', leagueCommissioner, async (req: Request, res: Response) => {
   const { leagueId, playerId } = req.params;
   const client = await pool.connect();
   try {
@@ -329,7 +331,7 @@ router.delete('/leagues/:leagueId/draft/pick/:playerId', authMiddleware, async (
 });
 
 // ── POST /api/leagues/:leagueId/draft/reset ──
-router.post('/leagues/:leagueId/draft/reset', authMiddleware, async (req: Request, res: Response) => {
+router.post('/leagues/:leagueId/draft/reset', leagueCommissioner, async (req: Request, res: Response) => {
   try {
     const { leagueId } = req.params;
     await pool.query('DELETE FROM team_players WHERE team_id IN (SELECT id FROM teams WHERE league_id = $1)', [leagueId]);

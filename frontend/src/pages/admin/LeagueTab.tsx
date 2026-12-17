@@ -1,77 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../../api';
-import { LeagueLogins, Team, TeamLogin } from '../../types';
+import { People, PersonRow } from '../../types';
 import { useAdmin } from './AdminContext';
+import LeagueManager, { signInStatus } from '../../components/LeagueManager';
 
 export default function LeagueTab() {
   const { season, league, leagues, refresh, flash, selectLeague } = useAdmin();
-  const [teams, setTeams] = useState<Team[]>([]);
   const [newLeague, setNewLeague] = useState('');
   const [newCode, setNewCode] = useState('');
-  const [teamName, setTeamName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [editing, setEditing] = useState<number | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editOwner, setEditOwner] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [logins, setLogins] = useState<LeagueLogins | null>(null);
-  const [phones, setPhones] = useState<Record<number, string>>({});
+  const [people, setPeople] = useState<People | null>(null);
+  const [who, setWho] = useState('');
+  const [phone, setPhone] = useState('');
   const [lastText, setLastText] = useState<string | null>(null);
-  const [working, setWorking] = useState<number | null>(null);
 
-  const loadLogins = () => {
-    if (!league) { setLogins(null); return; }
-    api.getLeagueLogins(league.id).then(l => {
-      setLogins(l);
-      setPhones(Object.fromEntries(l.teams.map(t => [t.team_id, t.phone ?? ''])));
-    }).catch(console.error);
-  };
-  useEffect(loadLogins, [league?.id, teams.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const savePhone = async (t: TeamLogin) => {
-    const typed = (phones[t.team_id] ?? '').trim();
-    if (typed === (t.phone ?? '')) return;
-    try { await api.setTeamPhone(t.team_id, typed); loadLogins(); flash(typed ? `Number saved for ${t.owner_name}` : 'Number removed'); }
-    catch (err: any) { flash(err.message, 'error'); }
-  };
-
-  /** Mint a fresh one-time link; with send, text it to the owner, otherwise copy it. */
-  const invite = async (t: TeamLogin, send: boolean) => {
-    if (send && !window.confirm(`Text ${t.owner_name} a sign-in link at ${t.phone}? It replaces any link you sent them before.`)) return;
-    setWorking(t.team_id);
-    try {
-      const out = await api.inviteTeam(t.team_id, send);
-      setLastText(out.text);
-      if (send) {
-        if (out.sent) flash(`Link texted to ${t.owner_name}`);
-        else flash(`Not sent: ${out.send_error}. The link is below; copy it instead.`, 'error');
-      } else {
-        await navigator.clipboard.writeText(out.link).catch(() => undefined);
-        flash(`Link for ${t.owner_name} copied. It works once and lasts 7 days.`);
-      }
-      loadLogins();
-    } catch (err: any) { flash(err.message, 'error'); }
-    finally { setWorking(null); }
-  };
-
-  const resetLogin = async (t: TeamLogin) => {
-    if (!window.confirm(`Remove ${t.owner_name}'s passkey and sign them out? They will need a new link.`)) return;
-    try { await api.resetTeamLogin(t.team_id); loadLogins(); loadTeams(); flash(`${t.owner_name}'s sign-in was reset`); }
-    catch (err: any) { flash(err.message, 'error'); }
-  };
-
-  const loginStatus = (t: TeamLogin): { text: string; ok: boolean } => {
-    if (t.claimed_at) return { text: `Signed in since ${new Date(t.claimed_at).toLocaleDateString()}`, ok: true };
-    if (t.invite_open) return { text: `${t.invite_texted_at ? 'Link texted' : 'Link made'}, not used yet (expires ${new Date(t.invite_expires_at!).toLocaleDateString()})`, ok: false };
-    if (t.invite_expires_at) return { text: 'Link expired or replaced', ok: false };
-    return { text: 'No link yet', ok: false };
-  };
-
-  const loadTeams = () => { if (league) api.getLeagueTeams(league.id).then(setTeams).catch(console.error); else setTeams([]); };
-  useEffect(loadTeams, [league?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const leagueUrl = season && league ? `${window.location.origin}/${season.show_slug}/${season.season_number}/leagues/${league.invite_code}` : '';
+  const loadPeople = () => { api.getPeople().then(setPeople).catch(console.error); };
+  useEffect(loadPeople, []);
+  const commissioners = (people?.people ?? []).filter(p => p.can_commission);
 
   const createLeague = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,40 +29,40 @@ export default function LeagueTab() {
     } catch (err: any) { flash(err.message, 'error'); }
   };
 
-  const createTeam = async (e: React.FormEvent) => {
+  /** Make the person with this number a commissioner (someone already in a league keeps their one account). */
+  const addCommissioner = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!league || !teamName.trim() || !ownerName.trim()) return;
     try {
-      await api.createLeagueTeam(league.id, { name: teamName.trim(), owner_name: ownerName.trim() });
-      setTeamName(''); setOwnerName('');
-      loadTeams(); refresh();
-      flash('Team added');
+      const out = await api.addPerson({ name: who.trim(), phone: phone.trim(), can_commission: true });
+      setWho(''); setPhone('');
+      loadPeople();
+      flash(out.existing ? `${out.name} already has that number here: same account, now a commissioner. Text them to let them know.` : `${out.name} added. Text them their link.`);
     } catch (err: any) { flash(err.message, 'error'); }
   };
 
-  const saveTeam = async (id: number) => {
+  const tell = async (p: PersonRow, send: boolean) => {
+    const what = p.claimed_at ? 'that they can run leagues now' : 'a sign-in link (it replaces any link sent before)';
+    if (send && !window.confirm(`Text ${p.name} ${what} at ${p.phone}?`)) return;
     try {
-      await api.updateTeam(id, { name: editName, owner_name: editOwner });
-      setEditing(null); loadTeams(); flash('Team updated');
+      const out = await api.invitePerson(p.person_id, send);
+      setLastText(out.text);
+      if (send) flash(out.sent ? `Texted ${p.name}` : `Not sent: ${out.send_error}`, out.sent ? 'success' : 'error');
+      else if (out.link) { await navigator.clipboard.writeText(out.link).catch(() => undefined); flash(`Link for ${p.name} copied. It works once and lasts 7 days.`); }
+      loadPeople();
     } catch (err: any) { flash(err.message, 'error'); }
   };
 
-  const deleteTeam = async (t: Team) => {
-    if (!window.confirm(`Delete ${t.name} and its draft picks?`)) return;
-    try { await api.deleteTeam(t.id); loadTeams(); refresh(); flash('Team deleted'); } catch (err: any) { flash(err.message, 'error'); }
+  const demote = async (p: PersonRow) => {
+    const keeps = p.leagues.length ? ` They keep running ${p.leagues.map(l => l.name).join(', ')} until you hand those over.` : '';
+    if (!window.confirm(`Stop ${p.name} from starting new leagues?${keeps}`)) return;
+    try { await api.updatePerson(p.person_id, { can_commission: false }); loadPeople(); flash(`${p.name} is no longer a commissioner`); }
+    catch (err: any) { flash(err.message, 'error'); }
   };
 
-  const renameLeague = async () => {
-    if (!league) return;
-    const name = window.prompt('League name', league.name);
-    if (!name || name === league.name) return;
-    try { await api.updateLeague(league.id, { name }); await refresh(); flash('League renamed'); } catch (err: any) { flash(err.message, 'error'); }
-  };
-
-  const deleteLeague = async () => {
-    if (!league) return;
-    if (!window.confirm(`Delete league "${league.name}" with its ${teams.length} teams and draft? Scoring events are season-wide and stay.`)) return;
-    try { await api.deleteLeague(league.id); await refresh(); flash('League deleted'); } catch (err: any) { flash(err.message, 'error'); }
+  const reset = async (p: PersonRow) => {
+    if (!window.confirm(`Remove ${p.name}'s passkey and sign them out everywhere? They will need a new link.`)) return;
+    try { await api.resetPersonLogin(p.person_id); loadPeople(); flash(`${p.name}'s sign-in was reset`); }
+    catch (err: any) { flash(err.message, 'error'); }
   };
 
   return (
@@ -131,6 +75,7 @@ export default function LeagueTab() {
             <div key={l.id} className={`admin-list-item ${league?.id === l.id ? 'selected' : ''}`} onClick={() => selectLeague(l.id)} style={{ cursor: 'pointer' }}>
               <strong>{l.name}</strong>
               <span className="badge">{l.team_count || 0} teams</span>
+              {l.commissioner_name && <span className="badge">run by {l.commissioner_name}</span>}
               <span className="text-muted">/{l.invite_code}</span>
             </div>
           ))}
@@ -143,106 +88,52 @@ export default function LeagueTab() {
         </form>
       </div>
 
-      {league && (
-        <>
-          <div className="scoring-form">
-            <h3>{league.name}</h3>
-            <div className="admin-league-actions">
-              <button className="btn btn-secondary btn-small" onClick={() => navigator.clipboard.writeText(leagueUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}>
-                {copied ? '✓ Copied' : '🔗 Copy invite link'}
-              </button>
-              {season && <Link className="btn btn-secondary btn-small" to={`/${season.show_slug}/${season.season_number}/leagues/${league.invite_code}/draft`}>Open draft room ↗</Link>}
-              <button className="btn btn-secondary btn-small" onClick={renameLeague}>Rename</button>
-              <button className="btn btn-danger btn-small" onClick={deleteLeague}>Delete league</button>
-            </div>
-            <p className="text-muted" style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>
-              Draft order, roster size, pick clock, start/pause, and undo live in the draft room (you're the commissioner there).
-            </p>
-          </div>
-
-          <form className="team-form" onSubmit={createTeam}>
-            <h3>Add a team</h3>
-            <div className="form-row-inline">
-              <div className="form-group flex-1">
-                <label>Team name</label>
-                <input className="form-input" value={teamName} onChange={e => setTeamName(e.target.value)} placeholder="e.g. Blindside Brigade" />
+      <div className="scoring-form">
+        <h3>Commissioners</h3>
+        <p className="summary-desc">
+          People who can start and run their own leagues on any open season: their own teams, sign-ins and draft.
+          Scoring, cast and seasons stay yours. Use the number they are already known by and they keep one account for everything.
+        </p>
+        {commissioners.map(p => {
+          const status = signInStatus(p);
+          return (
+            <div key={p.person_id} className="login-row">
+              <div className="login-who">
+                <strong>{p.name}</strong>
+                <span className={`login-status ${status.ok ? 'ok' : ''}`}>
+                  {status.text} · {p.leagues.length ? `runs ${p.leagues.map(l => l.name).join(', ')}` : 'no leagues yet'}{p.team_count ? ` · ${p.team_count} team${p.team_count === 1 ? '' : 's'}` : ''}
+                </span>
               </div>
-              <div className="form-group flex-1">
-                <label>Manager</label>
-                <input className="form-input" value={ownerName} onChange={e => setOwnerName(e.target.value)} placeholder="Who runs it" />
+              <span className="text-muted">{p.phone}</span>
+              <div className="login-actions">
+                <button className="btn btn-primary btn-small" disabled={!people?.signin || !people?.texting || !p.phone} onClick={() => tell(p, true)}>
+                  {p.claimed_at ? 'Text a heads-up' : p.invite_open ? 'Text a new link' : 'Text link'}
+                </button>
+                {!p.claimed_at && <button className="btn btn-secondary btn-small" disabled={!people?.signin} onClick={() => tell(p, false)}>Copy link</button>}
+                {(p.claimed_at || p.invite_expires_at) && <button className="btn btn-danger btn-small" onClick={() => reset(p)}>Reset</button>}
+                <button className="btn btn-secondary btn-small" onClick={() => demote(p)}>Remove</button>
               </div>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={!teamName.trim() || !ownerName.trim()}>Add team</button>
-            <p className="text-muted" style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>League members can also create their own team from the draft room.</p>
-          </form>
+          );
+        })}
+        {commissioners.length === 0 && <div className="empty-state">Just you so far.</div>}
+        <form className="admin-form-row" style={{ marginTop: '1rem' }} onSubmit={addCommissioner}>
+          <input className="form-input" placeholder="Name" value={who} onChange={e => setWho(e.target.value)} />
+          <input className="form-input" type="tel" inputMode="tel" autoComplete="off" placeholder="Mobile number" value={phone} onChange={e => setPhone(e.target.value)} />
+          <button type="submit" className="btn btn-primary" disabled={!phone.trim()}>Add commissioner</button>
+        </form>
+        {lastText && <p className="login-preview"><strong>Last message:</strong> {lastText}</p>}
+      </div>
 
-          {logins && logins.teams.length > 0 && (
-            <div className="scoring-form">
-              <h3>Team sign-ins</h3>
-              <p className="summary-desc">
-                Text each owner a one-time link. They tap it, save a passkey with Face ID, and from then on the site knows them:
-                only they can draft for their team, and their team is front and centre all season.
-                {!logins.signin && ' Sign-in is not configured on this server.'}
-                {logins.signin && !logins.texting && ' Texting is not set up on this server, so copy each link and send it yourself.'}
-              </p>
-              {logins.teams.map(t => {
-                const status = loginStatus(t);
-                return (
-                  <div key={t.team_id} className="login-row">
-                    <div className="login-who">
-                      <strong>{t.owner_name}</strong>
-                      <span className={`login-status ${status.ok ? 'ok' : ''}`}>{t.name} · {status.text}</span>
-                    </div>
-                    <input className="form-input" type="tel" inputMode="tel" autoComplete="off" placeholder="Mobile number" aria-label={`${t.owner_name}'s mobile number`}
-                      value={phones[t.team_id] ?? ''} onChange={e => setPhones(p => ({ ...p, [t.team_id]: e.target.value }))}
-                      onBlur={() => savePhone(t)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-                    <div className="login-actions">
-                      <button className="btn btn-primary btn-small" disabled={!logins.signin || !logins.texting || !t.phone || working === t.team_id} onClick={() => invite(t, true)}
-                        title={!t.phone ? 'Add a mobile number first' : undefined}>
-                        {t.claimed_at || t.invite_open ? 'Text a new link' : 'Text link'}
-                      </button>
-                      <button className="btn btn-secondary btn-small" disabled={!logins.signin || working === t.team_id} onClick={() => invite(t, false)}>Copy link</button>
-                      {(t.claimed_at || t.invite_expires_at) && <button className="btn btn-danger btn-small" onClick={() => resetLogin(t)}>Reset</button>}
-                    </div>
-                  </div>
-                );
-              })}
-              {lastText && <p className="login-preview"><strong>Last message:</strong> {lastText}</p>}
-            </div>
-          )}
-
-          <div className="existing-teams">
-            <h3>Teams ({teams.length})</h3>
-            {teams.map(team => (
-              <div key={team.id} className="admin-team-card">
-                {editing === team.id ? (
-                  <>
-                    <div className="admin-team-edit">
-                      <input className="form-input" value={editName} onChange={e => setEditName(e.target.value)} autoFocus />
-                      <input className="form-input" value={editOwner} onChange={e => setEditOwner(e.target.value)} />
-                    </div>
-                    <div className="admin-team-actions">
-                      <button onClick={() => saveTeam(team.id)} className="btn btn-primary btn-small">Save</button>
-                      <button onClick={() => setEditing(null)} className="btn btn-secondary btn-small">Cancel</button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="admin-team-info">
-                      <strong>{team.name}</strong>
-                      <span className="team-meta">{team.owner_name}{team.draft_order ? ` · drafts ${team.draft_order}${['st', 'nd', 'rd'][team.draft_order - 1] || 'th'}` : ''}</span>
-                      <span className="team-meta">{team.players?.length || 0} players · {team.total_score.toFixed(1)} pts</span>
-                    </div>
-                    <div className="admin-team-actions">
-                      <button onClick={() => { setEditing(team.id); setEditName(team.name); setEditOwner(team.owner_name); }} className="btn btn-secondary btn-small">Edit</button>
-                      <button onClick={() => deleteTeam(team)} className="btn btn-danger btn-small">Delete</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </>
+      {league && season && (
+        <LeagueManager
+          league={league}
+          leagueBase={`/${season.show_slug}/${season.season_number}/leagues/${league.invite_code}`}
+          flash={flash}
+          onChanged={() => { refresh(); loadPeople(); }}
+          onDeleted={() => { refresh(); }}
+          commissioners={commissioners.map(p => ({ id: p.person_id, name: p.name }))}
+        />
       )}
     </div>
   );

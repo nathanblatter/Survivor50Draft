@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
-import { authMiddleware, hasAdminToken } from '../middleware/auth';
+import { actorOf, runsLeague, teamCommissioner } from '../lib/access';
 import { teamWeeks } from '../lib/teamMood';
 
 const router = Router();
@@ -9,7 +9,7 @@ const router = Router();
 export async function getTeamsWithScores(leagueId: number) {
   // claimed: the owner has signed in with a passkey, so only they (or the commissioner) pick for it.
   const teamsResult = await pool.query(
-    `SELECT t.*, EXISTS (SELECT 1 FROM team_logins tl WHERE tl.team_id = t.id AND tl.claimed_at IS NOT NULL) AS claimed
+    `SELECT t.*, EXISTS (SELECT 1 FROM people p WHERE p.id = t.person_id AND p.claimed_at IS NOT NULL) AS claimed
      FROM teams t WHERE t.league_id = $1 ORDER BY t.draft_order NULLS LAST, t.id`,
     [leagueId]
   );
@@ -67,7 +67,7 @@ router.post('/leagues/:leagueId/teams', async (req: Request, res: Response) => {
     // A leftovers team (one per league) sits out the draft and is handed everyone left undrafted. Commissioner only.
     const leftovers = Boolean(takes_leftovers);
     if (leftovers) {
-      if (!hasAdminToken(req.headers.authorization)) { res.status(401).json({ error: 'Only the commissioner can create a leftovers team' }); return; }
+      if (!(await runsLeague(await actorOf(req), Number(leagueId)))) { res.status(401).json({ error: 'Only the commissioner can create a leftovers team' }); return; }
       const dup = await pool.query('SELECT 1 FROM teams WHERE league_id = $1 AND takes_leftovers', [leagueId]);
       if (dup.rows.length) { res.status(409).json({ error: 'This league already has a leftovers team' }); return; }
     }
@@ -124,7 +124,7 @@ router.get('/teams/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.patch('/teams/:id', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/teams/:id', teamCommissioner, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { name, owner_name, draft_order } = req.body;
@@ -154,7 +154,7 @@ router.patch('/teams/:id', authMiddleware, async (req: Request, res: Response) =
   }
 });
 
-router.delete('/teams/:id', authMiddleware, async (req: Request, res: Response) => {
+router.delete('/teams/:id', teamCommissioner, async (req: Request, res: Response) => {
   try {
     await pool.query('DELETE FROM teams WHERE id = $1', [req.params.id]);
     res.json({ success: true });

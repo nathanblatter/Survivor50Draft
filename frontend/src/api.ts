@@ -1,6 +1,6 @@
 import {
   Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState,
-  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite,
+  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People,
 } from './types';
 
 const API_BASE = '/api';
@@ -80,9 +80,18 @@ export const api = {
 
   // Team sign-ins (commissioner)
   getLeagueLogins: (leagueId: number) => request<LeagueLogins>(`/leagues/${leagueId}/logins`),
-  setTeamPhone: (teamId: number, phone: string) => request<{ phone: string | null }>(`/teams/${teamId}/phone`, { method: 'PUT', body: JSON.stringify({ phone }) }),
+  setTeamPhone: (teamId: number, phone: string) => request<{ phone: string | null; known_as: string | null; claimed: boolean }>(`/teams/${teamId}/phone`, { method: 'PUT', body: JSON.stringify({ phone }) }),
   inviteTeam: (teamId: number, send: boolean) => post<TeamInvite>(`/teams/${teamId}/invite`, { send }),
   resetTeamLogin: (teamId: number) => del(`/teams/${teamId}/login`),
+  claimTeamAsMine: (teamId: number) => request<{ success: boolean }>(`/teams/${teamId}/mine`, { method: 'PUT' }),
+
+  // People (site owner): who has an account and who may run leagues
+  getPeople: () => request<People>('/people'),
+  addPerson: (data: { name: string; phone: string; can_commission?: boolean }) => post<{ person_id: number; name: string; existing: boolean }>('/people', data),
+  updatePerson: (id: number, data: { name?: string; can_commission?: boolean }) => patch<{ success: boolean }>(`/people/${id}`, data),
+  invitePerson: (id: number, send: boolean) => post<TeamInvite>(`/people/${id}/invite`, { send }),
+  resetPersonLogin: (id: number) => del(`/people/${id}/login`),
+  removePerson: (id: number) => del(`/people/${id}`),
 
   // Landing / archive
   getFeatured: (show?: string) => request<Featured | null>(`/featured${show ? `?show=${show}` : ''}`),
@@ -111,7 +120,7 @@ export const api = {
   getLeague: (leagueId: number) => request<League>(`/leagues/${leagueId}`),
   getLeagueByInviteCode: (inviteCode: string) => request<League>(`/leagues/join/${inviteCode}`),
   createLeague: (seasonId: number, data: { name: string; invite_code?: string }) => post<League>(`/seasons/${seasonId}/leagues`, data),
-  updateLeague: (leagueId: number, data: { name: string }) => patch<League>(`/leagues/${leagueId}`, data),
+  updateLeague: (leagueId: number, data: { name?: string; commissioner_id?: number | null }) => patch<League>(`/leagues/${leagueId}`, data),
   deleteLeague: (leagueId: number) => del(`/leagues/${leagueId}`),
 
   // Players

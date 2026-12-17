@@ -25,7 +25,7 @@ export default function PlayerCard({ player, onClick, selected, compact, showSco
   const { getTribeColor } = useTribes();
   const { leagueBase, show } = useAppContext();
   const { me } = useAuth();
-  const mine = Boolean(me && player.team_id && player.team_id === me.team.id);
+  const mine = Boolean(me && player.team_id && me.teams.some(t => t.id === player.team_id));
   const tribeColor = getTribeColor(player.tribe);
   const displayName = player.nickname || player.name.split(' ')[0];
   const history = player.tribe_history || [];

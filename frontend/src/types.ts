@@ -40,6 +40,9 @@ export interface League {
   invite_code: string;
   roster_size?: number | null;
   team_count?: number;
+  /** The person who runs it; null = the site owner. */
+  commissioner_id?: number | null;
+  commissioner_name?: string | null;
   season_number?: number;
   season_name?: string;
   cast_count?: number;
@@ -309,22 +312,40 @@ export interface Extraction {
 }
 
 /** The signed-in team owner. */
-export interface Me {
-  team: { id: number; name: string; owner_name: string };
-  league: { id: number; name: string; invite_code: string };
-  season: { id: number; number: number };
+/** A league as the signed-in person's account lists it. */
+export interface MyLeague {
+  id: number;
+  name: string;
+  invite_code: string;
+  season_number: number;
   show_slug: string;
+  show_name: string;
+  season_complete: boolean;
 }
 
-export interface TeamLogin {
-  team_id: number;
-  name: string;
-  owner_name: string;
+/** The signed-in person: one account, every team they own and every league they run. */
+export interface Me {
+  person: { id: number; name: string; can_commission: boolean };
+  teams: { id: number; name: string; owner_name: string; league: MyLeague }[];
+  leagues: MyLeague[];
+}
+
+/** Sign-in status of a person, as a commissioner sees it. */
+export interface SignInStatus {
+  person_id: number | null;
   phone: string | null;
   claimed_at: string | null;
   invite_expires_at: string | null;
   invite_texted_at: string | null;
   invite_open: boolean | null;
+}
+
+export interface TeamLogin extends SignInStatus {
+  team_id: number;
+  name: string;
+  owner_name: string;
+  /** This team belongs to the commissioner looking at it. */
+  is_me: boolean;
 }
 
 export interface LeagueLogins {
@@ -335,10 +356,27 @@ export interface LeagueLogins {
   teams: TeamLogin[];
 }
 
+export interface PersonRow extends SignInStatus {
+  person_id: number;
+  name: string;
+  can_commission: boolean;
+  team_count: number;
+  leagues: { id: number; name: string }[];
+}
+
+export interface People {
+  texting: boolean;
+  signin: boolean;
+  people: PersonRow[];
+}
+
 export interface TeamInvite {
-  link: string;
+  /** Null when the person already has a passkey, or when their link may only go to their own phone. */
+  link: string | null;
   text: string;
   sent: boolean;
   send_error?: string;
-  expires_at: string;
+  expires_at: string | null;
+  /** They already have an account: nothing to claim, the text only tells them. */
+  already: boolean;
 }

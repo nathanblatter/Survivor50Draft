@@ -3436,3 +3436,10 @@ body.theme-traitors .page-title { font-size: clamp(1.6rem, 5vw, 2.6rem); }
 .login-row .login-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-start; }
 .login-preview { margin: 0.75rem 0 0; padding: 0.75rem 1rem; border: 1px dashed var(--border-light); border-radius: var(--radius); font-size: 0.85rem; color: var(--text-secondary); word-break: break-word; }
 @media (max-width: 640px) { .login-row { grid-template-columns: 1fr; } .login-row .login-actions { justify-content: flex-start; } }
+
+/* ── One account, many leagues: My page, league Manage page, commissioners ── */
+.my-page { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+.my-page .section { margin-top: 1.5rem; }
+.my-page .my-team-card { margin-bottom: 0.75rem; }
+.league-runner { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.85rem; color: var(--text-secondary); }
+.league-runner .form-select { width: auto; min-width: 10rem; }

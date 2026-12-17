@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { leaguePath, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { Featured, HallOfFameEntry } from '../types';
 import { termsOf } from '../terms';
 
@@ -50,12 +50,17 @@ export default function LandingPage() {
       </section>
 
       {me && (
-        <Link to={leaguePath(me)} className="my-team-card">
+        <Link to="/me" className="my-team-card">
           <div className="my-team-head">
-            <span className="my-team-label">Your team</span>
-            <strong>{me.team.name}</strong>
+            <span className="my-team-label">Signed in</span>
+            <strong>{me.person.name}</strong>
           </div>
-          <div className="my-team-stats"><span>{me.league.name} &rarr;</span></div>
+          <div className="my-team-stats">
+            <span>{[
+              me.teams.length ? `${me.teams.length} team${me.teams.length === 1 ? '' : 's'}` : '',
+              me.leagues.length ? `runs ${me.leagues.length} league${me.leagues.length === 1 ? '' : 's'}` : '',
+            ].filter(Boolean).join(' · ') || 'No teams yet'} &rarr;</span>
+          </div>
         </Link>
       )}
 

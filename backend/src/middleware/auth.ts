@@ -6,13 +6,14 @@ const JWT_SECRET = process.env.JWT_SECRET || 'fantasydraft-secret-key';
 /**
  * Two kinds of session token are signed with JWT_SECRET, told apart by their claims:
  *  - the commissioner's: { admin: true } (7 days, minted after the Squawk OWNER passkey);
- *  - a team owner's:     { player: true, team_id, uid } (minted after a Squawk user passkey).
+ *  - a person's:         { player: true, pid, uid } (minted after their own Squawk passkey;
+ *    pid is their row in `people`, which says which teams and leagues are theirs).
  * A valid signature alone is never enough: every check below looks at the claim it needs,
  * so a player token cannot open a commissioner route.
  */
 export type Who =
   | { kind: 'admin' }
-  | { kind: 'player'; teamId: number; uid: string }
+  | { kind: 'player'; personId: number; uid: string }
   | { kind: 'anon' };
 
 export const PLAYER_TOKEN_TTL = '120d';
@@ -21,8 +22,8 @@ export function signAdminToken(): string {
   return jwt.sign({ admin: true }, JWT_SECRET, { expiresIn: '7d' });
 }
 
-export function signPlayerToken(teamId: number, uid: string): string {
-  return jwt.sign({ player: true, team_id: teamId, uid }, JWT_SECRET, { expiresIn: PLAYER_TOKEN_TTL });
+export function signPlayerToken(personId: number, uid: string): string {
+  return jwt.sign({ player: true, pid: personId, uid }, JWT_SECRET, { expiresIn: PLAYER_TOKEN_TTL });
 }
 
 /** Who a request's bearer token says it is. Never throws. */
@@ -32,8 +33,8 @@ export function whoIs(auth?: string): Who {
     const claims = jwt.verify(auth.slice(7), JWT_SECRET);
     if (typeof claims !== 'object' || claims === null) return { kind: 'anon' };
     if (claims.admin === true) return { kind: 'admin' };
-    if (claims.player === true && Number.isInteger(claims.team_id) && typeof claims.uid === 'string') {
-      return { kind: 'player', teamId: claims.team_id, uid: claims.uid };
+    if (claims.player === true && Number.isInteger(claims.pid) && typeof claims.uid === 'string') {
+      return { kind: 'player', personId: claims.pid, uid: claims.uid };
     }
   } catch { /* expired or forged */ }
   return { kind: 'anon' };

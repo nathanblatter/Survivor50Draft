@@ -7,7 +7,8 @@ import { useAuth } from '../context/AuthContext';
 
 export default function SeasonPage() {
   const { showSlug, seasonNum } = useParams<{ showSlug: string; seasonNum: string }>();
-  const { isAdmin } = useAuth();
+  const { isAdmin, me, refreshMe } = useAuth();
+  const canCreate = isAdmin || Boolean(me?.person.can_commission);
   const [show, setShow] = useState<Show | null>(null);
   const [season, setSeason] = useState<Season | null>(null);
   const [leagues, setLeagues] = useState<League[]>([]);
@@ -40,6 +41,7 @@ export default function SeasonPage() {
       if (newInviteCode.trim()) data.invite_code = newInviteCode.trim();
       const league = await api.createLeague(season.id, data);
       setLeagues(prev => [...prev, { ...league, team_count: 0 }]);
+      await refreshMe();
       setNewLeagueName('');
       setNewInviteCode('');
     } catch (err: any) {
@@ -81,7 +83,7 @@ export default function SeasonPage() {
           Run one with friends and another with family. Share a league link to invite people.
         </p>
         {leagues.length === 0 ? (
-          <p className="empty-message">No leagues yet{isAdmin ? ' — create one below.' : '. Ask the commissioner for an invite link.'}</p>
+          <p className="empty-message">No leagues yet{canCreate ? ' — create one below.' : '. Ask the commissioner for an invite link.'}</p>
         ) : (
           <div className="leagues-grid">
             {leagues.map(league => (
@@ -101,7 +103,7 @@ export default function SeasonPage() {
           </div>
         )}
 
-        {isAdmin && (
+        {canCreate && (
           <form className="create-league-form" onSubmit={handleCreateLeague}>
             <h3>Create a league</h3>
             <div className="form-row">

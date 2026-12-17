@@ -1,14 +1,20 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { api, TOKEN_KEY, PLAYER_TOKEN_KEY } from '../api';
-import { Me } from '../types';
+import { Me, MyLeague } from '../types';
 
 interface AuthContextType {
   isAdmin: boolean;
   /** Store the admin JWT handed back by /api/auth/callback (via /login#token=). */
   login: (token: string) => void;
   logout: () => void;
-  /** The team owner signed in on this browser (their own passkey), or null. */
+  /** The person signed in on this browser with their own passkey (teams they own, leagues they run), or null. */
   me: Me | null;
+  /** Re-read the account after it changed (a league was created, a team linked). */
+  refreshMe: () => Promise<void>;
+  /** Their team in a league, if they have one there. */
+  myTeamIn: (leagueId: number | undefined) => Me['teams'][number] | null;
+  /** True for the site owner everywhere, and for a person in the leagues they run. */
+  runsLeague: (leagueId: number | undefined) => boolean;
   /** Store a player session handed back by the callback (via /login#player=) and load its team. */
   loginPlayer: (token: string) => Promise<Me | null>;
   logoutPlayer: () => void;
@@ -20,6 +26,9 @@ const AuthContext = createContext<AuthContextType>({
   login: () => {},
   logout: () => {},
   me: null,
+  refreshMe: async () => {},
+  myTeamIn: () => null,
+  runsLeague: () => false,
   loginPlayer: async () => null,
   logoutPlayer: () => {},
   loading: true,
@@ -79,8 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(null);
   };
 
+  const refreshMe = useCallback(async () => {
+    if (!localStorage.getItem(PLAYER_TOKEN_KEY)) return;
+    await api.auth.me().then(setMe).catch(() => undefined);
+  }, []);
+
+  const myTeamIn = useCallback((leagueId: number | undefined) => me?.teams.find(t => t.league.id === leagueId) ?? null, [me]);
+  const runsLeague = useCallback(
+    (leagueId: number | undefined) => isAdmin || Boolean(leagueId && me?.leagues.some(l => l.id === leagueId)),
+    [isAdmin, me],
+  );
+
   return (
-    <AuthContext.Provider value={{ isAdmin, login, logout, me, loginPlayer, logoutPlayer, loading }}>
+    <AuthContext.Provider value={{ isAdmin, login, logout, me, refreshMe, myTeamIn, runsLeague, loginPlayer, logoutPlayer, loading }}>
       {children}
     </AuthContext.Provider>
   );
@@ -88,5 +108,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export const useAuth = () => useContext(AuthContext);
 
-/** Where a signed-in team owner's league lives. */
-export const leaguePath = (me: Me) => `/${me.show_slug}/${me.season.number}/leagues/${me.league.invite_code}`;
+/** Where a league lives. */
+export const leaguePath = (l: MyLeague) => `/${l.show_slug}/${l.season_number}/leagues/${l.invite_code}`;
+
+/** Where to send someone right after sign-in: straight to their league when there is only one thing to see. */
+export const homePath = (me: Me) =>
+  me.teams.length === 1 && me.leagues.length === 0 && !me.person.can_commission ? `${leaguePath(me.teams[0].league)}/draft` : '/me';

@@ -7,7 +7,7 @@ import { initDB } from './db';
 import authRouter from './routes/auth';
 import playersRouter from './routes/players';
 import teamsRouter from './routes/teams';
-import loginsRouter from './routes/logins';
+import peopleRouter from './routes/people';
 import draftRouter from './routes/draft';
 import scoringRouter from './routes/scoring';
 import summaryRouter from './routes/summary';
@@ -121,7 +121,7 @@ app.use('/api', seasonsRouter);   // /shows/:slug/seasons, /seasons/:id
 app.use('/api', leaguesRouter);   // /seasons/:id/leagues, /leagues/:id, /leagues/join/:code
 app.use('/api', playersRouter);   // /seasons/:id/players, /players/:id
 app.use('/api', teamsRouter);     // /leagues/:id/teams, /teams/:id
-app.use('/api', loginsRouter);    // /leagues/:id/logins, /teams/:id/phone|invite|login (commissioner)
+app.use('/api', peopleRouter);    // /leagues/:id/logins, /teams/:id/phone|mine|invite|login (league commissioner), /people (site owner)
 app.use('/api', draftRouter);     // /leagues/:id/draft/*
 app.use('/api', scoringRouter);   // /shows/:slug/rules, /rules/:id, /seasons/:id/scoring/events
 app.use('/api', extractRouter);   // /seasons/:id/scoring/extract (AI-proposed events, admin reviews)

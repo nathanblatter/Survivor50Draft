@@ -8,13 +8,13 @@
  * → exchange, verify the token is the OWNER's, mint this app's admin JWT and hand
  * it to the SPA as `/login#token=…` (fragment, never query string).
  *
- * Team owners sign in through the same flow with a passkey of their own. The first
- * time, they arrive from a one-time link the commissioner sent (/join#t=…): the login
+ * Everyone else (team owners, other commissioners) signs in through the same flow with a
+ * passkey of their own. The first time, they arrive from a one-time link (/join#t=…): the login
  * page trades the link's token for passkey-creation options (/invite/redeem), the
  * browser creates the passkey, and /invite/finish registers it, which also completes
  * the parked sign-in. Afterwards they use "Sign in with your passkey" (/passkey/*).
- * Either way the callback sees a token whose subject is "usr:<id>", finds the team
- * that Squawk user was invited for, and mints a player session for that team.
+ * Either way the callback sees a token whose subject is "usr:<id>", finds the person
+ * that Squawk user belongs to (people.squawk_user_id), and mints a session for them.
  *
  * Session tokens are made and told apart in middleware/auth.ts.
  */
@@ -23,7 +23,8 @@ import { Router, Request, Response } from 'express';
 import dotenv from 'dotenv';
 import { createHash, randomBytes } from 'crypto';
 import pool from '../db';
-import { hasAdminToken, signAdminToken, signPlayerToken, whoIs } from '../middleware/auth';
+import { hasAdminToken, signAdminToken, signPlayerToken } from '../middleware/auth';
+import { actorOf } from '../lib/access';
 import { SquawkClient, OwnerTokenVerifier, configFromEnv, mapSquawkError, OWNER_SUBJECT, USER_SUBJECT_PREFIX } from '../lib/squawk';
 
 dotenv.config();
@@ -74,39 +75,34 @@ router.get('/verify', (req: Request, res: Response) => {
   else res.status(401).json({ valid: false });
 });
 
-/** The signed-in team owner's team and where it lives. 401 when the token is not a live player session. */
+/**
+ * The signed-in person: every team they own and every league they run. 401 when the token is
+ * not a live player session (their sign-in was reset, or they were removed).
+ */
 router.get('/me', async (req: Request, res: Response) => {
-  const who = whoIs(req.headers.authorization);
-  if (who.kind !== 'player') {
-    res.status(401).json({ error: 'Not signed in' });
-    return;
-  }
   try {
-    const r = await pool.query(`
-      SELECT t.id, t.name, t.owner_name, l.id AS league_id, l.name AS league_name, l.invite_code,
-             s.id AS season_id, s.season_number, sh.slug AS show_slug
-      FROM team_logins tl
-      JOIN teams t ON t.id = tl.team_id
-      JOIN leagues l ON l.id = t.league_id
-      JOIN seasons s ON s.id = l.season_id
-      JOIN shows sh ON sh.id = s.show_id
-      WHERE tl.team_id = $1 AND tl.squawk_user_id = $2
-    `, [who.teamId, who.uid]);
-    // The team was deleted, or its sign-in was reset by the commissioner: the session is over.
-    if (r.rows.length === 0) {
+    const actor = await actorOf(req);
+    if (!actor || actor.admin) {
       res.status(401).json({ error: 'Not signed in' });
       return;
     }
-    const row = r.rows[0];
+    const league = `json_build_object('id', l.id, 'name', l.name, 'invite_code', l.invite_code, 'season_number', s.season_number,
+      'show_slug', sh.slug, 'show_name', sh.name, 'season_complete', s.is_complete)`;
+    const from = 'JOIN seasons s ON s.id = l.season_id JOIN shows sh ON sh.id = s.show_id';
+    const [teams, leagues] = await Promise.all([
+      pool.query(`SELECT t.id, t.name, t.owner_name, ${league} AS league FROM teams t JOIN leagues l ON l.id = t.league_id ${from}
+                  WHERE t.person_id = $1 ORDER BY s.is_complete, l.id DESC`, [actor.person.id]),
+      pool.query(`SELECT ${league} AS league FROM leagues l ${from} WHERE l.commissioner_id = $1 ORDER BY s.is_complete, l.id DESC`, [actor.person.id]),
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
-      team: { id: row.id, name: row.name, owner_name: row.owner_name },
-      league: { id: row.league_id, name: row.league_name, invite_code: row.invite_code },
-      season: { id: row.season_id, number: row.season_number },
-      show_slug: row.show_slug,
+      person: { id: actor.person.id, name: actor.person.name, can_commission: actor.person.can_commission },
+      teams: teams.rows,
+      leagues: leagues.rows.map((r) => r.league),
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Failed to load your team' });
+    res.status(500).json({ error: 'Failed to load your account' });
   }
 });
 
@@ -159,18 +155,18 @@ router.get('/callback', async (req, res) => {
       console.log('admin signed in via squawk (owner)');
       return res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ token: signAdminToken() })}`);
     }
-    // A team owner: the Squawk user this token names was invited for exactly one team.
+    // Anyone else is a person: the Squawk user this token names is theirs alone.
     const uid = claims.sub.slice(USER_SUBJECT_PREFIX.length);
-    const team = await pool.query(
-      'UPDATE team_logins SET claimed_at = COALESCE(claimed_at, NOW()) WHERE squawk_user_id = $1 RETURNING team_id',
+    const person = await pool.query(
+      'UPDATE people SET claimed_at = COALESCE(claimed_at, NOW()), invite_id = NULL WHERE squawk_user_id = $1 RETURNING id',
       [uid],
     );
-    if (team.rows.length === 0) {
-      console.warn('squawk user has no team here');
+    if (person.rows.length === 0) {
+      console.warn('squawk user has no person here');
       return loginError(res, 'no_team');
     }
-    console.log(`team ${team.rows[0].team_id} owner signed in via squawk`);
-    res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ player: signPlayerToken(team.rows[0].team_id, uid) })}`);
+    console.log(`person ${person.rows[0].id} signed in via squawk`);
+    res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ player: signPlayerToken(person.rows[0].id, uid) })}`);
   } catch (err) {
     const m = mapSquawkError(err);
     console.warn('squawk code exchange failed:', err instanceof Error ? err.message : String(err));

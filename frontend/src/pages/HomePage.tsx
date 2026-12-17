@@ -28,7 +28,8 @@ function daysUntil(date: string): number {
 
 export default function HomePage() {
   const { show, season, league, leagueBase } = useAppContext();
-  const { me } = useAuth();
+  const { myTeamIn } = useAuth();
+  const mine = myTeamIn(league?.id);
   const [teams, setTeams] = useState<Team[]>([]);
   const [recentEvents, setRecentEvents] = useState<ScoringEvent[]>([]);
   const [rules, setRules] = useState<ScoringRule[]>([]);
@@ -46,7 +47,7 @@ export default function HomePage() {
   const seasonNum = ` ${season.season_number}`;
   const draftedCount = teams.reduce((n, t) => n + (t.players?.length || 0), 0);
   // teams arrive sorted by score, so the index is the rank.
-  const myRank = me ? teams.findIndex(t => t.id === me.team.id) + 1 : 0;
+  const myRank = mine ? teams.findIndex(t => t.id === mine.id) + 1 : 0;
   const myTeam = myRank > 0 ? teams[myRank - 1] : null;
   const preSeason = !season.is_complete && recentEvents.length === 0;
   const premiereDays = season.premiere_date ? daysUntil(season.premiere_date) : null;

@@ -25,7 +25,7 @@ export default function JoinPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-torch">🔑</div>
-        <h1 className="login-title">CLAIM YOUR TEAM</h1>
+        <h1 className="login-title">SET UP SIGN-IN</h1>
         {missing ? (
           <>
             <p className="login-subtitle">This link is incomplete. Open the link from your text again, or ask the commissioner for a new one.</p>

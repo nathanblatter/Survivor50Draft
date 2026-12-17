@@ -192,17 +192,26 @@ export async function initDB() {
       CREATE INDEX IF NOT EXISTS idx_team_players_player ON team_players(player_id);
       ALTER TABLE leagues ADD COLUMN IF NOT EXISTS roster_size INTEGER;
       ALTER TABLE teams ADD COLUMN IF NOT EXISTS takes_leftovers BOOLEAN NOT NULL DEFAULT FALSE;
-      -- A team owner's sign-in (Squawk passkey invite). Kept apart from teams because teams are
+      -- People: one row and one passkey account (Squawk user "person-<id>") per human, however
+      -- many teams they own and leagues they run. Kept apart from teams because teams are
       -- public and a phone number is not.
-      CREATE TABLE IF NOT EXISTS team_logins (
-        team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
-        phone VARCHAR(20),
+      CREATE TABLE IF NOT EXISTS people (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        phone VARCHAR(20) UNIQUE,
+        can_commission BOOLEAN NOT NULL DEFAULT FALSE,
         squawk_user_id VARCHAR(64) UNIQUE,
         invite_id TEXT,
         invite_expires_at TIMESTAMPTZ,
         invite_texted_at TIMESTAMPTZ,
-        claimed_at TIMESTAMPTZ
+        claimed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       );
+      ALTER TABLE teams ADD COLUMN IF NOT EXISTS person_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
+      -- NULL = the site owner's league. Otherwise the person who runs it.
+      ALTER TABLE leagues ADD COLUMN IF NOT EXISTS commissioner_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
+      -- Per-team sign-ins lasted one afternoon (2026-12-17) and were never used; people replaced them.
+      DROP TABLE IF EXISTS team_logins;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS seconds_per_pick INTEGER;
       ALTER TABLE scoring_events ADD COLUMN IF NOT EXISTS is_neutral BOOLEAN NOT NULL DEFAULT FALSE;

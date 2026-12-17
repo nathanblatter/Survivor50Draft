@@ -9,7 +9,8 @@ import ShareButton from '../components/ShareButton';
 
 export default function ScoreboardPage() {
   const { show, season, league, leagueBase } = useAppContext();
-  const { me } = useAuth();
+  const { myTeamIn } = useAuth();
+  const mine = myTeamIn(league?.id);
   const [teams, setTeams] = useState<Team[]>([]);
   const [rules, setRules] = useState<ScoringRule[]>([]);
   const [events, setEvents] = useState<ScoringEvent[]>([]);
@@ -71,7 +72,7 @@ export default function ScoreboardPage() {
             <div className="empty-state">No teams yet. <Link to={`${leagueBase}/draft`}>Start the draft</Link>.</div>
           ) : (
             teams.map((team, idx) => (
-              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className={`team-card-link ${me?.team.id === team.id ? 'mine' : ''}`}>
+              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className={`team-card-link ${mine?.id === team.id ? 'mine' : ''}`}>
                 <div className="team-card">
                   <div className="team-rank">
                     {idx === 0 && <span className="crown">👑</span>}

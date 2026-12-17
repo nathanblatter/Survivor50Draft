@@ -14,12 +14,14 @@ type Sort = 'tribe' | 'name' | 'seasons';
  * The server enforces snake order when the commissioner has started the draft.
  */
 export default function DraftPage() {
-  const { isAdmin, me } = useAuth();
+  const { myTeamIn, runsLeague } = useAuth();
   const { activeTribes, getTribeColor } = useTribes();
   const { show, season, league, leagueBase } = useAppContext();
   const castNoun = termsOf(show).cast;
   const castOne = castNoun.replace(/s$/, '');
   const leagueId = league?.id;
+  // The site owner, or this league's own commissioner: runs the draft and may pick for anyone.
+  const isAdmin = runsLeague(leagueId);
   const storageKey = leagueId ? `fantasydraft_league_${leagueId}_team` : 'fantasydraft_team';
 
   const [players, setPlayers] = useState<Player[]>([]);
@@ -62,7 +64,7 @@ export default function DraftPage() {
   }, [loadData]);
 
   // Signed in with a passkey for a team in this league: that is who you are here, no picking.
-  const signedInTeam = me && leagueId && me.league.id === leagueId ? me.team.id : 0;
+  const signedInTeam = myTeamIn(leagueId)?.id ?? 0;
   useEffect(() => { if (signedInTeam) setMyTeam(signedInTeam); }, [signedInTeam]);
 
   useEffect(() => {
