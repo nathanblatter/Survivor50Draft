@@ -40,9 +40,9 @@ export default function HallOfFamePage() {
                 {h.runner_up && <div className="hof-row-margin">+{(h.champion.total_score - h.runner_up.total_score).toFixed(1)} over {h.runner_up.owner_name}</div>}
               </div>
               {h.sole_survivor && (
-                <div className="hof-row-survivor" title={`Sole Survivor: ${h.sole_survivor.name}`}>
+                <div className="hof-row-survivor" title={`${h.winner_title || 'Winner'}: ${h.sole_survivor.name}`}>
                   {h.sole_survivor.photo_url && <img src={h.sole_survivor.photo_url} alt={h.sole_survivor.name} />}
-                  <span>Sole Survivor<br /><strong>{h.sole_survivor.name}</strong></span>
+                  <span>{h.winner_title || 'Winner'}<br /><strong>{h.sole_survivor.name}</strong></span>
                 </div>
               )}
             </Link>

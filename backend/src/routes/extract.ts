@@ -3,7 +3,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import pool from '../db';
 import { authMiddleware } from '../middleware/auth';
 import { resolvePlayer, normalizeName as normalize } from '../lib/players';
-import { fetchWikitext, parseSeason, episodeFacts, describeFacts, wikipediaTitleFor } from '../lib/wikipedia';
+import { fetchWikitext, parseSeason, episodeFacts, describeFacts } from '../lib/wikipedia';
+import { showProfile } from '../lib/showProfiles';
 import { proposalsFromWikipedia, Proposal, Eliminated, RosterForWiki, WIKI_EVENT_TYPES } from '../lib/wikipediaProposals';
 
 /**
@@ -49,7 +50,7 @@ const EXTRACTION_SCHEMA = {
           player: { type: 'string' },
           votes_received: { type: 'integer' },
           had_idol: { type: 'boolean', description: 'Went home holding an unplayed idol' },
-          how: { type: 'string', description: 'voted out / medevac / quit / fire-making / rocks' },
+          how: { type: 'string', description: 'How they left, in the show\'s own words: voted out / banished / murdered / medevac / quit / fire-making / rocks' },
         },
       },
     },
@@ -88,18 +89,26 @@ router.post('/seasons/:seasonId/scoring/extract', authMiddleware, async (req: Re
   const { episode, urls = [], text = '', wikipedia = true } = req.body || {};
   if (!episode) { res.status(400).json({ error: 'episode is required' }); return; }
   const cleanUrls: string[] = (Array.isArray(urls) ? urls : []).map((u: string) => String(u).trim()).filter((u: string) => /^https?:\/\//i.test(u)).slice(0, 6);
-  const useWiki = wikipedia !== false;
-  const useClaude = cleanUrls.length > 0 || Boolean(String(text).trim());
-  if (!useWiki && !useClaude) { res.status(400).json({ error: 'Provide an article URL or pasted text, or enable Wikipedia' }); return; }
+  const wantWiki = wikipedia !== false;
+  if (!wantWiki && cleanUrls.length === 0 && !String(text).trim()) { res.status(400).json({ error: 'Provide an article URL or pasted text, or enable Wikipedia' }); return; }
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (useClaude && !apiKey) { res.status(500).json({ error: 'ANTHROPIC_API_KEY not configured' }); return; }
 
   try {
     const seasonRes = await pool.query(`
-      SELECT s.*, sh.name as show_name FROM seasons s JOIN shows sh ON sh.id = s.show_id WHERE s.id = $1
+      SELECT s.*, sh.name as show_name, sh.slug as show_slug FROM seasons s JOIN shows sh ON sh.id = s.show_id WHERE s.id = $1
     `, [seasonId]);
     if (seasonRes.rows.length === 0) { res.status(404).json({ error: 'Season not found' }); return; }
     const season = seasonRes.rows[0];
+    const profile = showProfile(season.show_slug);
+    const wikiTitle = typeof wikipedia === 'string' && wikipedia.trim() ? wikipedia.trim() : profile.wikipediaTitle(season.season_number);
+    // Shows whose Wikipedia tables we can parse get exact facts from them; for the rest the page is one more source for Claude.
+    const useWiki = wantWiki && profile.wikipediaTables && Boolean(wikiTitle);
+    if (wantWiki && !profile.wikipediaTables && wikiTitle && cleanUrls.length < 6) {
+      cleanUrls.unshift(`https://en.wikipedia.org/wiki/${encodeURIComponent(wikiTitle.replace(/ /g, '_'))}`);
+    }
+    const useClaude = cleanUrls.length > 0 || Boolean(String(text).trim());
+    if (!useWiki && !useClaude) { res.status(400).json({ error: 'Provide an article URL or pasted text' }); return; }
+    if (useClaude && !apiKey) { res.status(500).json({ error: 'ANTHROPIC_API_KEY not configured' }); return; }
     const playersRes = await pool.query(`
       SELECT p.id, p.name, p.nickname, p.tribe, p.is_eliminated, p.placement,
         (SELECT t.name FROM tribe_history th JOIN tribes t ON t.id = th.tribe_id WHERE th.player_id = p.id ORDER BY th.id LIMIT 1) as original_tribe
@@ -123,7 +132,7 @@ router.post('/seasons/:seasonId/scoring/extract', authMiddleware, async (req: Re
     let wikiEliminated: Eliminated[] = [];
     let wikiInfo: { title: string; facts: string } | null = null;
     if (useWiki) {
-      const title = typeof wikipedia === 'string' && wikipedia.trim() ? wikipedia.trim() : wikipediaTitleFor(season.show_name, season.season_number);
+      const title = wikiTitle;
       try {
         const wikitext = await fetchWikitext(title);
         const wikiSeason = parseSeason(wikitext);
@@ -170,7 +179,7 @@ router.post('/seasons/:seasonId/scoring/extract', authMiddleware, async (req: Re
 
     const system = `You extract fantasy-league scoring events from ${season.show_name} episode recaps. Be precise and conservative: only record what the sources clearly state. Use exact names from the roster and exact event_type values from the rules. If the sources disagree or something is unclear, leave it out and add a warning instead of guessing.
 
-Season: ${season.show_name} ${season.season_number}${season.name ? ` (${season.name})` : ''}. Cast size: ${season.cast_count}. Active tribes: ${tribesRes.rows.map((t: any) => t.name).join(', ') || 'merged'}.
+Season: ${season.show_name} ${season.season_number}${season.name ? ` (${season.name})` : ''}. Cast size: ${season.cast_count}. Active groups: ${tribesRes.rows.map((t: any) => t.name).join(', ') || 'one group'}.
 
 ROSTER
 ${roster}
@@ -179,15 +188,7 @@ SCORING RULES (event_type: meaning)
 ${ruleList}
 
 HOW TO APPLY THE RULES
-- tribe_wins_immunity / tribe_wins_reward: one event for EVERY member of the winning tribe(s) who played (list each player). If two tribes are safe in a three-tribe format, both tribes win immunity.
-- wins_individual_immunity: the necklace winner(s). wins_individual_reward: the individual reward challenge winner. chosen_for_reward: players the winner brought along.
-- receives_votes: count = number of votes cast against that player at tribal council (all players who received votes, not only the boot). vote_negated: count = votes against the player that were negated by an idol, advantage or Shot in the Dark (every player the idol/shot covered, e.g. both members of a pair).
-- in_on_vote: every player who voted for the person who was actually eliminated (the majority). Do not include the eliminated player.
-- placement: do NOT emit as an event; report boots in "eliminated" instead (the app computes placement).
-- finds_idol / finds_advantage: when found this episode. idol_advantage_play: when an idol or advantage is played. correct_idol_play: an idol that negated votes. idol_misplay: an idol played that negated nothing. vote_out_with_idol: each majority voter when the boot went home with an unplayed idol; voted_out_with_idol: the boot in that case. wastes_advantage: a player whose advantage expires unused, is lost, or is handed to someone who lets it expire (both the giver and the holder).
-- makes_merge: every player still in the game at the merge episode. makes_jury: each player when they become a juror (first juror episode onward, one event each). goes_on_journey: each player sent on a journey/summit.
-- coin_flip_correct / coin_flip_wrong: the player who took the Open Era coin flip, by outcome (a wrong call also goes in "eliminated"). shot_in_the_dark_played: everyone who played a Shot in the Dark; shot_in_the_dark_hits: only if it landed. fails_journey_task: a journey/exile task or gamble the player lost (e.g. failed to earn the idol).
-- votes_with_minority: every player at tribal who voted for someone other than the person eliminated (players who played a Shot in the Dark forfeit their vote and get neither in_on_vote nor votes_with_minority). survives_rocks / drawn_out_by_rocks: rock draws only. jury_vote_received: count = jury votes each finalist got at Final Tribal Council. perfect_game: the winner only, and only if nobody cast a vote against them all season and the jury vote was unanimous. provides_food: a player shown catching or gathering food for the tribe. quits_or_medevac: in addition to reporting them in "eliminated".
+${profile.guidance}
 - Only use rules that exist in the list. Never invent players.
 ${wikiInfo ? `
 VERIFIED FACTS FROM WIKIPEDIA (ground truth — trust these over the recaps if they disagree)
@@ -206,7 +207,7 @@ Report every alliance, voting bloc, pair or trio the sources describe as working
     if (String(text).trim()) {
       content.push({ type: 'document', source: { type: 'text', media_type: 'text/plain', data: String(text).slice(0, 200000) }, title: `Pasted notes for episode ${episode}` });
     }
-    content.push({ type: 'text', text: `Extract every scoring event for Episode ${episode} from the sources above. Cover challenges (tribe and individual), tribal council votes (who received how many votes, who voted with the majority), idols and advantages found or played, journeys, merge/jury milestones if this is that episode, and who was eliminated. Also list the alliances described in the sources. Return the structured result.` });
+    content.push({ type: 'text', text: `Extract every scoring event for Episode ${episode} from the sources above. Go through every rule in the list and record each time it applies: challenges and missions, every vote cast at ${profile.terms.council} (who received how many, who voted for the person who left), powers and advantages found or played, milestones if this is that episode, and everyone who left the game. Also list the alliances described in the sources. Return the structured result.` });
 
     const client = new Anthropic({ apiKey: apiKey! });
     const tools: Anthropic.Beta.BetaToolUnion[] = cleanUrls.length

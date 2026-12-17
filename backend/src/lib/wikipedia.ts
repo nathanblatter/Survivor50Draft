@@ -70,10 +70,6 @@ export interface WikiSeason {
 
 // ── Fetch ──
 
-export function wikipediaTitleFor(showName: string, seasonNumber: number) {
-  return `${showName} ${seasonNumber}`;
-}
-
 export async function fetchWikitext(title: string, timeoutMs = 15000): Promise<string> {
   const url = `https://en.wikipedia.org/w/api.php?action=parse&redirects=1&prop=wikitext&format=json&formatversion=2&page=${encodeURIComponent(title)}`;
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });

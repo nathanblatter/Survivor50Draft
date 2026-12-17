@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { termsOf } from '../terms';
 import { Show, Season, League } from '../types';
 import { useAuth } from '../context/AuthContext';
 
@@ -67,7 +68,7 @@ export default function SeasonPage() {
           <h1 className="hero-title">{show.name.toUpperCase()} {season.season_number}</h1>
           {season.name && <p className="hero-subtitle">{season.name.toUpperCase()}</p>}
           <p className="hero-tagline">
-            {season.cast_count} castaways
+            {season.cast_count} {termsOf(show).cast}
             {season.is_complete ? ' · Season complete' : season.current_episode > 0 ? ` · Episode ${season.current_episode}` : season.premiere_date ? ` · Premieres ${new Date(season.premiere_date.slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}` : ''}
           </p>
         </div>

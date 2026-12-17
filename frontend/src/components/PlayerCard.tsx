@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Player } from '../types';
 import { useTribes } from '../context/TribeContext';
 import { useAppContext } from '../context/AppContext';
+import { termsOf } from '../terms';
 
 export function getInitials(name: string): string {
   return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
@@ -21,7 +22,7 @@ interface PlayerCardProps {
 
 export default function PlayerCard({ player, onClick, selected, compact, showScore, badge, hideTeam }: PlayerCardProps) {
   const { getTribeColor } = useTribes();
-  const { leagueBase } = useAppContext();
+  const { leagueBase, show } = useAppContext();
   const tribeColor = getTribeColor(player.tribe);
   const displayName = player.nickname || player.name.split(' ')[0];
   const history = player.tribe_history || [];
@@ -51,7 +52,7 @@ export default function PlayerCard({ player, onClick, selected, compact, showSco
             ? <div className="eliminated-overlay quitter" title="Quit the game"><span className="quitter-stamp">QUITTER</span></div>
             : <div className="eliminated-overlay">OUT</div>
         )}
-        {isWinner && <div className="winner-overlay">SOLE SURVIVOR</div>}
+        {isWinner && <div className="winner-overlay">{termsOf(show).winner.toUpperCase()}</div>}
       </div>
       <div className="player-info">
         <div className="player-name">{compact ? displayName : player.name}</div>

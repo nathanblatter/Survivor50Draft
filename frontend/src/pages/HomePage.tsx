@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, eventLabel, formatPoints } from '../api';
 import { Team, ScoringEvent, ScoringRule } from '../types';
 import { useAppContext } from '../context/AppContext';
+import { termsOf } from '../terms';
 import ShareButton from '../components/ShareButton';
 
 const RULE_ICONS: Record<string, string> = {
@@ -101,7 +102,7 @@ export default function HomePage() {
               {teams.length === 0
                 ? 'No teams yet. Head to the Draft to create your team and get ready.'
                 : draftedCount < season.cast_count
-                  ? `${draftedCount} of ${season.cast_count} castaways drafted. Finish the draft before the first episode.`
+                  ? `${draftedCount} of ${season.cast_count} ${termsOf(show).cast} drafted. Finish the draft before the first episode.`
                   : 'The draft is done. Scores will appear here after the first episode.'}
             </p>
           </div>

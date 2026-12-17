@@ -1,9 +1,20 @@
+/** Show-specific wording, sent by the API with every show. */
+export interface ShowTerms {
+  winner: string;
+  cast: string;
+  council: string;
+  voted_out: string;
+  tagline: string;
+  emoji: string;
+}
+
 export interface Show {
   id: number;
   name: string;
   slug: string;
   description: string | null;
   season_count?: number;
+  terms?: ShowTerms;
 }
 
 export interface Season {
@@ -135,6 +146,8 @@ export interface EventInput {
   episode?: number | null;
   notes?: string | null;
   placement?: number | null;
+  /** Placement only: how many players share this finish (their points are averaged). */
+  tied?: number;
   /** Record but score 0 (placement is never neutral). */
   neutral?: boolean;
 }
@@ -203,6 +216,7 @@ export interface Featured {
   current_episode: number;
   show_name: string;
   show_slug: string;
+  terms?: ShowTerms;
   league_id: number | null;
   league_name: string | null;
   invite_code: string | null;
@@ -221,6 +235,8 @@ export interface HallOfFameEntry {
   champion: { id: number; name: string; owner_name: string; total_score: number; players: Player[] };
   runner_up: { id: number; name: string; owner_name: string; total_score: number } | null;
   sole_survivor: { name: string; photo_url: string | null } | null;
+  /** What the show calls its winner, e.g. "Sole Survivor". */
+  winner_title?: string;
 }
 
 export interface RecapStanding extends Team {

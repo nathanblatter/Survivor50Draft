@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, eventLabel, formatPoints } from '../../api';
+import { api, eventLabel, formatPoints, ordinal } from '../../api';
+import { termsOf } from '../../terms';
 import { Player, Extraction, EventInput } from '../../types';
 import { useAdmin } from './AdminContext';
 import { useTribes } from '../../context/TribeContext';
@@ -15,14 +16,17 @@ interface Pending {
   placement?: number;
 }
 
-const HANDLED = new Set(['placement', 'makes_merge', 'makes_jury', 'finds_idol', 'finds_advantage', 'tribe_wins_immunity', 'tribe_wins_reward', 'wins_individual_immunity', 'wins_individual_reward', 'chosen_for_reward', 'goes_on_journey', 'receives_votes', 'in_on_vote', 'vote_out_with_idol', 'voted_out_with_idol', 'correct_idol_play', 'idol_misplay', 'idol_advantage_play', 'voted_out_with_advantage']);
+const HANDLED = new Set(['placement', 'makes_merge', 'makes_jury', 'finds_idol', 'finds_advantage', 'tribe_wins_immunity', 'tribe_wins_reward', 'wins_individual_immunity', 'wins_individual_reward', 'chosen_for_reward', 'goes_on_journey', 'receives_votes', 'in_on_vote', 'vote_out_with_idol', 'voted_out_with_idol', 'correct_idol_play', 'idol_misplay', 'idol_advantage_play', 'voted_out_with_advantage',
+  // The Traitors
+  'murdered', 'banished_as_faithful', 'banished_as_traitor', 'wins_mission', 'wins_shield', 'wins_power', 'selected_as_traitor', 'recruited_as_traitor', 'murders_faithful', 'survives_murder_attempt', 'votes_for_traitor', 'traitor_votes_out_traitor']);
 
 /**
  * Log Episode: a top-to-bottom flow. Every tap queues events immediately; the sticky bar at the
  * bottom shows what's queued and submits the whole episode in one transaction.
  */
 export default function EpisodeTab() {
-  const { season, players, activePlayers, rules, episode, setEpisode, refresh, flash } = useAdmin();
+  const { show, season, players, activePlayers, rules, episode, setEpisode, refresh, flash } = useAdmin();
+  const terms = termsOf(show);
   const { activeTribes, getTribeColor } = useTribes();
   const [pending, setPending] = useState<Pending[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -33,6 +37,8 @@ export default function EpisodeTab() {
 
   // Tribal council scratch state
   const [bootId, setBootId] = useState(0);
+  // Players who left before the vote this episode (The Traitors: murdered overnight), in the order they left.
+  const [murderedIds, setMurderedIds] = useState<number[]>([]);
   const [bootHadIdol, setBootHadIdol] = useState(false);
   const [votes, setVotes] = useState<Record<number, number>>({});
   const [voters, setVoters] = useState<number[]>([]);
@@ -59,6 +65,9 @@ export default function EpisodeTab() {
   const playerById = (id: number) => players.find(p => p.id === id);
   const castCount = season?.cast_count || players.length;
   const oneTribe = activeTribes.length <= 1;
+  // Shows without tribe immunity (The Traitors) vote as one group even when the cast is split into colored groups.
+  const votesTogether = oneTribe || !has('tribe_wins_immunity');
+  const BANISH_ROLES = ['banished_as_faithful', 'banished_as_traitor'];
 
   // ── queue helpers ──
   const countOf = (pid: number, type: string) => pending.find(p => p.player_id === pid && p.event_type === type)?.count || 0;
@@ -78,17 +87,29 @@ export default function EpisodeTab() {
   };
 
   // ── tribal council (live) ──
-  const atTribal = bootId ? activePlayers.filter(p => oneTribe || p.tribe === playerById(bootId)?.tribe) : [];
+  const atTribal = bootId ? activePlayers.filter(p => !murderedIds.includes(p.id) && (votesTogether || p.tribe === playerById(bootId)?.tribe)) : [];
+  const bootNote = `${terms.voted_out} in episode ${episode}`;
+  /** Earlier exits take the lower finishes: the first out gets the worst open place, the vote's boot the best. */
+  const toggleMurdered = (id: number) => {
+    const next = murderedIds.includes(id) ? murderedIds.filter(x => x !== id) : [...murderedIds, id];
+    murderedIds.forEach(m => { setEvent(m, 'placement', 0); setEvent(m, 'murdered', 0); });
+    next.forEach((m, i) => {
+      setEvent(m, 'placement', 1, { placement: activePlayers.length - i, notes: `Murdered in episode ${episode}` });
+      setEvent(m, 'murdered', 1);
+    });
+    setMurderedIds(next);
+    if (bootId) setEvent(bootId, 'placement', 1, { placement: activePlayers.length - next.length, notes: bootNote });
+  };
   const chooseBoot = (id: number) => {
     const next = bootId === id ? 0 : id;
-    if (bootId) { setEvent(bootId, 'placement', 0); setEvent(bootId, 'voted_out_with_idol', 0); }
+    if (bootId) { setEvent(bootId, 'placement', 0); setEvent(bootId, 'voted_out_with_idol', 0); BANISH_ROLES.forEach(r => setEvent(bootId, r, 0)); }
     setBootId(next);
     setVoters([]);
     setVotes({});
     activePlayers.forEach(p => { setEvent(p.id, 'in_on_vote', 0); setEvent(p.id, 'receives_votes', 0); setEvent(p.id, 'vote_out_with_idol', 0); });
     if (next) {
-      const placement = activePlayers.length;
-      setEvent(next, 'placement', 1, { placement, notes: `Voted out in episode ${episode}` });
+      const placement = activePlayers.length - murderedIds.length;
+      setEvent(next, 'placement', 1, { placement, notes: bootNote });
       if (bootHadIdol && has('voted_out_with_idol')) setEvent(next, 'voted_out_with_idol', 1);
     }
   };
@@ -141,14 +162,24 @@ export default function EpisodeTab() {
       setEvent(pid, p.event_type, p.count, { notes: p.evidence?.slice(0, 120) });
       added++;
     });
-    const boot = extraction.eliminated[0];
+    // Exits come in the order they left. Murders (The Traitors) happen before the vote; the first other exit is the boot.
+    const outs = extraction.eliminated.filter(e => e.player_id);
+    const murdered = has('murdered') ? outs.filter(e => /murder/i.test(e.how)) : [];
+    const boot = outs.find(e => !murdered.includes(e));
+    murderedIds.forEach(m => { setEvent(m, 'placement', 0); setEvent(m, 'murdered', 0); });
+    murdered.forEach((m, i) => {
+      setEvent(m.player_id!, 'placement', 1, { placement: activePlayers.length - i, notes: `Murdered in episode ${episode}` });
+      setEvent(m.player_id!, 'murdered', 1);
+    });
+    setMurderedIds(murdered.map(m => m.player_id!));
     if (boot?.player_id) {
-      const placement = activePlayers.length;
+      const placement = activePlayers.length - murdered.length;
       setBootId(boot.player_id);
       setBootHadIdol(boot.had_idol);
-      setEvent(boot.player_id, 'placement', 1, { placement, notes: `Voted out in episode ${episode}` });
+      setEvent(boot.player_id, 'placement', 1, { placement, notes: bootNote });
     }
-    flash(`${added} events queued.${boot ? ` ${boot.player_name} set as the boot — check the votes in Tribal Council.` : ''}`);
+    const extra = outs.length - murdered.length - (boot ? 1 : 0);
+    flash(`${added} events queued.${murdered.length ? ` Murdered: ${murdered.map(m => m.player_name).join(', ')}.` : ''}${boot ? ` ${boot.player_name} set as the boot — check the votes in ${terms.council}.` : ''}${extra > 0 ? ` ${extra} more exit${extra === 1 ? '' : 's'} reported: add ${extra === 1 ? 'it' : 'them'} in Scores.` : ''}`);
     setShowSources(false);
     document.getElementById('ep-step-tribal')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -185,7 +216,7 @@ export default function EpisodeTab() {
   }, [pending, rules, players, castCount, neutral]); // eslint-disable-line react-hooks/exhaustive-deps
   const queued = pending.reduce((n, p) => n + p.count, 0);
 
-  const clearAll = () => { setPending([]); setBootId(0); setVotes({}); setVoters([]); setBootHadIdol(false); setRewardWinner(0); };
+  const clearAll = () => { setPending([]); setBootId(0); setMurderedIds([]); setVotes({}); setVoters([]); setBootHadIdol(false); setRewardWinner(0); };
 
   const submit = async () => {
     if (!season || pending.length === 0) return;
@@ -333,8 +364,8 @@ export default function EpisodeTab() {
       </section>
 
       {/* 1. Challenges */}
-      <Step n={1} id="ep-step-challenges" title="Challenges" hint={oneTribe ? 'Tap the immunity winner(s) and the reward winner.' : 'Tap the tribe(s) that were safe, then untick anyone who sat out.'}>
-        {!oneTribe && (
+      <Step n={1} id="ep-step-challenges" title={has('wins_mission') ? 'Missions' : 'Challenges'} hint={has('wins_mission') ? 'Tap everyone on the winning side of the mission, and anyone who won a shield or a power.' : oneTribe ? 'Tap the immunity winner(s) and the reward winner.' : 'Tap the tribe(s) that were safe, then untick anyone who sat out.'}>
+        {!oneTribe && has('tribe_wins_immunity') && (
           <>
             <div className="form-group">
               <label>Tribe immunity <span className="pts-badge positive">{pts('tribe_wins_immunity', 1)} per player</span></label>
@@ -365,8 +396,11 @@ export default function EpisodeTab() {
             </div>
           </>
         )}
-        <Grid type="wins_individual_immunity" label="Individual immunity winner(s)" />
-        <div className="form-row-inline">
+        {has('wins_mission') && <Grid type="wins_mission" label="Won the mission / added money to the pot" />}
+        {has('wins_shield') && <Grid type="wins_shield" label="Won or was given a shield" />}
+        {has('wins_power') && <Grid type="wins_power" label="Won or found another power" />}
+        {has('wins_individual_immunity') && <Grid type="wins_individual_immunity" label="Individual immunity winner(s)" />}
+        {has('wins_individual_reward') && <div className="form-row-inline">
           <div className="form-group flex-1">
             <label>Individual reward winner <span className="pts-badge positive">{pts('wins_individual_reward', 2)}</span></label>
             <select className="form-select" value={rewardWinner} onChange={e => { const id = parseInt(e.target.value); if (rewardWinner) setEvent(rewardWinner, 'wins_individual_reward', 0); setRewardWinner(id); if (id) setEvent(id, 'wins_individual_reward', 1); }}>
@@ -374,21 +408,41 @@ export default function EpisodeTab() {
               {activePlayers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
-        </div>
-        {rewardWinner > 0 && <Grid type="chosen_for_reward" pool={activePlayers.filter(p => p.id !== rewardWinner)} label="Brought along on the reward" />}
+        </div>}
+        {rewardWinner > 0 && has('chosen_for_reward') && <Grid type="chosen_for_reward" pool={activePlayers.filter(p => p.id !== rewardWinner)} label="Brought along on the reward" />}
         {has('goes_on_journey') && <Grid type="goes_on_journey" label="Went on a journey" />}
       </Step>
 
       {/* 2. Tribal council */}
-      <Step n={2} id="ep-step-tribal" title="Tribal Council" hint="Tap who went home. Then count the votes and tap everyone who voted with the majority.">
+      <Step n={2} id="ep-step-tribal" title={terms.council} hint={has('murdered') ? 'Tap anyone murdered first, then who was banished. Count the votes and tap everyone who voted for them.' : 'Tap who went home. Then count the votes and tap everyone who voted with the majority.'}>
+        {has('murdered') && (
+          <div className="form-group">
+            <label>Murdered <span className="pts-badge negative">{pts('murdered')}</span> <span className="label-hint">— before the vote, in the order they left (skip if nobody was)</span></label>
+            <div className="pick-grid">
+              {activePlayers.filter(p => p.id !== bootId).map(p => <PlayerCard key={p.id} player={p} compact selected={murderedIds.includes(p.id)} badge={murderedIds.includes(p.id) ? `${ordinal(activePlayers.length - murderedIds.indexOf(p.id))} place` : undefined} onClick={() => toggleMurdered(p.id)} />)}
+            </div>
+          </div>
+        )}
         <div className="form-group">
-          <label>Voted out {bootId ? <span className="pts-badge">→ placement {activePlayers.length} = {formatPoints(castCount + 1 - activePlayers.length)}</span> : <span className="label-hint">(skip if no one went home)</span>}</label>
+          <label>{terms.voted_out} {bootId ? <span className="pts-badge">→ placement {activePlayers.length - murderedIds.length} = {formatPoints(castCount + 1 - (activePlayers.length - murderedIds.length))}</span> : <span className="label-hint">(skip if no one went home)</span>}</label>
           <div className="pick-grid">
-            {activePlayers.map(p => <PlayerCard key={p.id} player={p} compact selected={bootId === p.id} onClick={() => chooseBoot(p.id)} />)}
+            {activePlayers.filter(p => !murderedIds.includes(p.id)).map(p => <PlayerCard key={p.id} player={p} compact selected={bootId === p.id} onClick={() => chooseBoot(p.id)} />)}
           </div>
         </div>
         {bootId > 0 && (
           <>
+            {BANISH_ROLES.every(has) && (
+              <div className="form-group">
+                <label>{playerById(bootId)?.nickname || playerById(bootId)?.name.split(' ')[0]} was a…</label>
+                <div className="challenge-tribe-pills">
+                  {BANISH_ROLES.map(r => (
+                    <button key={r} className={`tribe-pill ${countOf(bootId, r) > 0 ? 'selected' : ''}`} onClick={() => BANISH_ROLES.forEach(x => setEvent(bootId, x, x === r && !countOf(bootId, r) ? 1 : 0))}>
+                      {r === 'banished_as_traitor' ? 'Traitor' : 'Faithful'} ({pts(r)})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="form-group">
               <label>Votes received <span className="pts-badge negative">{pts('receives_votes', -0.25)} per vote</span> <span className="label-hint">— count every vote cast, including the boot's</span></label>
               <div className="vote-tally">
@@ -407,7 +461,7 @@ export default function EpisodeTab() {
             <div className="form-group">
               <label>In on the vote <span className="pts-badge positive">{pts('in_on_vote', 1)} each</span> <span className="label-hint">— everyone who voted for {playerById(bootId)?.nickname || playerById(bootId)?.name.split(' ')[0]}</span></label>
               <div className="challenge-tribe-pills" style={{ marginBottom: '0.5rem' }}>
-                <button className="tribe-pill" onClick={() => setVoterList(atTribal.filter(p => p.id !== bootId && !(votes[p.id] > 0)).map(p => p.id))}>Everyone at tribal who got no votes</button>
+                <button className="tribe-pill" onClick={() => setVoterList(atTribal.filter(p => p.id !== bootId && !(votes[p.id] > 0)).map(p => p.id))}>Everyone who got no votes</button>
                 <button className="tribe-pill" onClick={() => setVoterList([])}>Clear</button>
               </div>
               <div className="pick-grid">
@@ -419,17 +473,23 @@ export default function EpisodeTab() {
             )}
           </>
         )}
-        <details className="ep-details">
+        {['correct_idol_play', 'idol_misplay', 'idol_advantage_play', 'voted_out_with_advantage'].some(has) && <details className="ep-details">
           <summary>Idol or advantage played at tribal</summary>
           {has('correct_idol_play') && <Grid type="correct_idol_play" label="Idol played correctly (votes voided)" />}
           {has('idol_misplay') && <Grid type="idol_misplay" label="Idol misplayed (nothing voided)" />}
           {has('idol_advantage_play') && <Grid type="idol_advantage_play" label="Advantage played" />}
           {has('voted_out_with_advantage') && <Grid type="voted_out_with_advantage" label="Voted out holding an advantage" />}
-        </details>
+        </details>}
       </Step>
 
       {/* 3. Finds & milestones */}
-      <Step n={3} id="ep-step-milestones" title="Idols, advantages & milestones" hint="Anything found this episode, plus merge / jury when they happen.">
+      <Step n={3} id="ep-step-milestones" title={has('selected_as_traitor') ? 'Traitors & milestones' : 'Idols, advantages & milestones'} hint={has('selected_as_traitor') ? 'Who became a Traitor, who murdered, and whose votes found a Traitor.' : 'Anything found this episode, plus merge / jury when they happen.'}>
+        {has('selected_as_traitor') && <Grid type="selected_as_traitor" label="Chosen as a Traitor at the start" />}
+        {has('recruited_as_traitor') && <Grid type="recruited_as_traitor" label="Recruited into the Traitors" />}
+        {has('murders_faithful') && <Grid type="murders_faithful" label="Traitors behind this episode's murder" />}
+        {has('survives_murder_attempt') && <Grid type="survives_murder_attempt" label="Survived a murder attempt" />}
+        {has('votes_for_traitor') && <Grid type="votes_for_traitor" label="Faithful whose vote landed on a real Traitor" />}
+        {has('traitor_votes_out_traitor') && <Grid type="traitor_votes_out_traitor" label="Traitor who voted out a fellow Traitor" />}
         {has('finds_idol') && <Grid type="finds_idol" label="Found an idol" />}
         {has('finds_advantage') && <Grid type="finds_advantage" label="Found an advantage" />}
         {has('makes_merge') && (
@@ -460,8 +520,8 @@ export default function EpisodeTab() {
                 <div className="review-events">
                   {events.map(e => (
                     <span key={e.key} className="review-chip">
-                      {e.event_type === 'placement' ? `Voted out · ${e.placement}th place` : eventLabel(e.event_type, rules)}{e.count > 1 ? ` ×${e.count}` : ''}
-                      <button onClick={() => { if (e.event_type === 'placement') chooseBoot(e.player_id); else setEvent(e.player_id, e.event_type, 0); }} aria-label="Remove">✕</button>
+                      {e.event_type === 'placement' ? `Out · ${ordinal(e.placement || 0)} place` : eventLabel(e.event_type, rules)}{e.count > 1 ? ` ×${e.count}` : ''}
+                      <button onClick={() => { if (e.event_type === 'placement') { if (murderedIds.includes(e.player_id)) toggleMurdered(e.player_id); else chooseBoot(e.player_id); } else setEvent(e.player_id, e.event_type, 0); }} aria-label="Remove">✕</button>
                     </span>
                   ))}
                 </div>

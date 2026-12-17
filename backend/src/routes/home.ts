@@ -1,12 +1,13 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
 import { getTeamsWithScores } from './teams';
+import { showProfile } from '../lib/showProfiles';
 
 const router = Router();
 
 /**
  * GET /api/featured — the league the landing page should send people to:
- * the newest active, incomplete season and its first league.
+ * the active, incomplete season that premiered (or premieres) most recently, and its first league.
  */
 router.get('/featured', async (_req: Request, res: Response) => {
   try {
@@ -20,10 +21,11 @@ router.get('/featured', async (_req: Request, res: Response) => {
         SELECT * FROM leagues WHERE season_id = s.id ORDER BY id LIMIT 1
       ) l ON true
       WHERE s.is_active AND NOT s.is_complete
-      ORDER BY s.season_number DESC, s.id DESC
+      ORDER BY s.premiere_date DESC NULLS LAST, s.id DESC
       LIMIT 1
     `);
-    res.json(result.rows[0] || null);
+    const featured = result.rows[0];
+    res.json(featured ? { ...featured, terms: showProfile(featured.show_slug).terms } : null);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch featured league' });
@@ -59,6 +61,7 @@ router.get('/hall-of-fame', async (_req: Request, res: Response) => {
         champion: { id: teams[0].id, name: teams[0].name, owner_name: teams[0].owner_name, total_score: teams[0].total_score, players: teams[0].players },
         runner_up: teams[1] ? { id: teams[1].id, name: teams[1].name, owner_name: teams[1].owner_name, total_score: teams[1].total_score } : null,
         sole_survivor: winner.rows[0] || null,
+        winner_title: showProfile(l.show_slug).terms.winner,
       });
     }
     res.json(out);

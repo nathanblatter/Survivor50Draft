@@ -1,6 +1,10 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
 import { authMiddleware } from '../middleware/auth';
+import { showProfile } from '../lib/showProfiles';
+
+/** Every show goes out with the words the UI should use for it. */
+const withTerms = (show: any) => ({ ...show, terms: showProfile(show.slug).terms });
 
 const router = Router();
 
@@ -12,7 +16,7 @@ router.get('/', async (_req: Request, res: Response) => {
         (SELECT COUNT(*) FROM seasons se WHERE se.show_id = s.id) as season_count
       FROM shows s ORDER BY s.name
     `);
-    res.json(result.rows);
+    res.json(result.rows.map(withTerms));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch shows' });
@@ -28,7 +32,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
       res.status(404).json({ error: 'Show not found' });
       return;
     }
-    res.json(result.rows[0]);
+    res.json(withTerms(result.rows[0]));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch show' });
@@ -47,7 +51,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       'INSERT INTO shows (name, slug, description) VALUES ($1, $2, $3) RETURNING *',
       [name, slug, description || null]
     );
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(withTerms(result.rows[0]));
   } catch (err: any) {
     if (err.code === '23505') {
       res.status(409).json({ error: 'A show with that slug already exists' });
@@ -81,7 +85,7 @@ router.patch('/:slug', authMiddleware, async (req: Request, res: Response) => {
       res.status(404).json({ error: 'Show not found' });
       return;
     }
-    res.json(result.rows[0]);
+    res.json(withTerms(result.rows[0]));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to update show' });

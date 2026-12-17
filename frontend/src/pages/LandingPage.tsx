@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Featured, HallOfFameEntry } from '../types';
+import { termsOf, useShows } from '../terms';
 
 /**
  * Landing: send people straight to the current season's league when there is exactly one,
@@ -12,6 +13,7 @@ export default function LandingPage() {
   const [featured, setFeatured] = useState<Featured | null | undefined>(undefined);
   const [leagueCount, setLeagueCount] = useState<number | null>(null);
   const [hall, setHall] = useState<HallOfFameEntry[]>([]);
+  const shows = useShows();
 
   useEffect(() => {
     api.getFeatured().then(async (f) => {
@@ -33,9 +35,9 @@ export default function LandingPage() {
     <div className="landing-page">
       <section className="hero">
         <div className="hero-content">
-          <h1 className="hero-title">{featured ? `${featured.show_name.toUpperCase()} ${featured.season_number}` : 'SURVIVOR'}</h1>
+          <h1 className="hero-title">{featured ? `${featured.show_name.toUpperCase()} ${featured.season_number}` : 'FANTASY DRAFT'}</h1>
           <p className="hero-subtitle">{featured?.season_name ? featured.season_name.toUpperCase() : 'FANTASY DRAFT LEAGUE'}</p>
-          <p className="hero-tagline">Draft your castaways. Outscore your friends. Never hear the end of it.</p>
+          <p className="hero-tagline">{termsOf(featured).tagline}</p>
           {featured && (
             <div className="hero-actions">
               <Link to={`/${featured.show_slug}/${featured.season_number}`} className="btn btn-primary">
@@ -68,7 +70,7 @@ export default function LandingPage() {
 
       {!featured && (
         <section className="section">
-          <p className="empty-message">No active season right now. <Link to="/survivor">Browse past seasons</Link>.</p>
+          <p className="empty-message">No active season right now. Browse past seasons: {shows.map((s, i) => <span key={s.slug}>{i > 0 && ' · '}<Link to={`/${s.slug}`}>{s.name}</Link></span>)}</p>
         </section>
       )}
     </div>

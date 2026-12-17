@@ -3,10 +3,12 @@ import { api } from '../api';
 import { Player } from '../types';
 import { useTribes } from '../context/TribeContext';
 import { useAppContext } from '../context/AppContext';
+import { termsOf } from '../terms';
 import PlayerCard from '../components/PlayerCard';
 
 export default function CastPage() {
-  const { season, league } = useAppContext();
+  const { show, season, league } = useAppContext();
+  const terms = termsOf(show);
   const [players, setPlayers] = useState<Player[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const { activeTribes, getTribeColor } = useTribes();
@@ -15,7 +17,9 @@ export default function CastPage() {
     if (season) api.getSeasonPlayers(season.id, league?.id).then(setPlayers).catch(console.error);
   }, [season, league]);
 
-  const winner = players.find(p => p.placement === 1);
+  // Most shows crown one winner; some (The Traitors) can end with several sharing first place.
+  const winners = players.filter(p => p.placement === 1);
+  const winner = winners[0];
   const activePlayers = players.filter(p => !p.is_eliminated && p.placement !== 1);
   const eliminatedPlayers = players
     .filter(p => p.is_eliminated)
@@ -31,17 +35,17 @@ export default function CastPage() {
       <h1 className="page-title">THE CAST</h1>
       <p className="page-subtitle">
         {season?.is_complete
-          ? `${players.length} castaways · season complete`
-          : `${activePlayers.length + (winner ? 1 : 0)} of ${season?.cast_count || players.length} still in the game`}
+          ? `${players.length} ${terms.cast} · season complete`
+          : `${activePlayers.length + winners.length} of ${season?.cast_count || players.length} still in the game`}
       </p>
 
       {winner && (
         <div className="tribe-section">
           <h2 className="tribe-heading winner-heading">
-            <span className="tribe-name">👑 Sole Survivor</span>
+            <span className="tribe-name">👑 {terms.winner}{winners.length > 1 ? 's' : ''}</span>
           </h2>
           <div className="cast-grid winner-grid">
-            <PlayerCard player={winner} showScore />
+            {winners.map(w => <PlayerCard key={w.id} player={w} showScore />)}
           </div>
         </div>
       )}

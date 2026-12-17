@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
+import { termsOf, useShows } from '../terms';
 
 export default function Navbar() {
   const { isAdmin, logout } = useAuth();
   const { show, season, league, leagueBase } = useAppContext();
   const location = useLocation();
+  const shows = useShows();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showCopied, setShowCopied] = useState(false);
 
@@ -30,13 +32,13 @@ export default function Navbar() {
       <nav className="navbar">
         <div className="navbar-inner">
           <Link to={inLeague ? leagueBase : '/'} className="nav-logo">
-            <span className="logo-fire">🔥</span>
+            <span className="logo-fire">{inLeague ? termsOf(show).emoji : '🔥'}</span>
             <div className="logo-text-group">
               <span className="logo-text">
-                {inLeague ? `${show!.name.toUpperCase()} ${season!.season_number}` : 'SURVIVOR'}
+                {inLeague ? `${show!.name.toUpperCase()} ${season!.season_number}` : 'FANTASY'}
               </span>
               <span className="logo-sub">
-                {inLeague ? league!.name : 'FANTASY DRAFT'}
+                {inLeague ? league!.name : 'DRAFT LEAGUES'}
               </span>
             </div>
           </Link>
@@ -67,7 +69,7 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link to="/survivor" className={isActive('/survivor')} onClick={close}>Seasons</Link>
+                {shows.map(s => <Link key={s.slug} to={`/${s.slug}`} className={isActive(`/${s.slug}`)} onClick={close}>{s.name}</Link>)}
                 <Link to="/hall-of-fame" className={isActive('/hall-of-fame')} onClick={close}>Hall of Fame</Link>
               </>
             )}

@@ -35,12 +35,12 @@ export default function ScoresTab() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!season || selectedPlayers.length === 0 || !eventType) { flash('Pick at least one player and an event', 'error'); return; }
-    if (isPlacement && (selectedPlayers.length !== 1 || !placement)) { flash('Placement applies to exactly one player', 'error'); return; }
+    if (isPlacement && !placement) { flash('Enter the placement', 'error'); return; }
     setBusy(true);
     try {
       const inserted = await api.addScoringEvents(season.id, selectedPlayers.map(pid => ({
         player_id: pid, event_type: eventType, episode: ep ? parseInt(ep) : null, notes: notes || null,
-        ...(isPlacement ? { placement: parseInt(placement) } : {}),
+        ...(isPlacement ? { placement: parseInt(placement), tied: selectedPlayers.length } : {}),
       })));
       flash(`Added ${inserted.length} event${inserted.length === 1 ? '' : 's'}: ${eventLabel(eventType, rules)}`);
       setSelectedPlayers([]); setEventType(''); setNotes(''); setPlacement('');
@@ -99,17 +99,17 @@ export default function ScoresTab() {
         <h3>Add a score</h3>
         <div className="form-group">
           <label>Event</label>
-          <select value={eventType} onChange={e => { setEventType(e.target.value); if (e.target.value === 'placement') setSelectedPlayers(s => s.slice(0, 1)); }} className="form-select">
+          <select value={eventType} onChange={e => setEventType(e.target.value)} className="form-select">
             <option value="">-- Select event --</option>
             {rules.map(r => <option key={r.event_type} value={r.event_type}>{r.description} ({r.is_variable ? 'variable' : formatPoints(r.points)})</option>)}
           </select>
         </div>
         <div className="form-group">
-          <label>{isPlacement ? 'Player' : `Players (${selectedPlayers.length} selected — tap to toggle)`}</label>
+          <label>{isPlacement ? `Player (${selectedPlayers.length} selected — pick several only if they tie for this place)` : `Players (${selectedPlayers.length} selected — tap to toggle)`}</label>
           <div className="pick-grid">
             {pool.map(p => (
               <PlayerCard key={p.id} player={p} compact selected={selectedPlayers.includes(p.id)}
-                onClick={() => setSelectedPlayers(prev => isPlacement ? [p.id] : prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])} />
+                onClick={() => setSelectedPlayers(prev => prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])} />
             ))}
           </div>
         </div>
@@ -117,7 +117,7 @@ export default function ScoresTab() {
           <div className="form-group">
             <label>Placement (1 = winner, {season?.cast_count} = first boot)</label>
             <input type="number" min={1} max={season?.cast_count} value={placement} onChange={e => setPlacement(e.target.value)} className="form-input" style={{ maxWidth: 140 }} />
-            {placement && season && <div className="placement-preview">= {season.cast_count + 1 - parseInt(placement)} pts, marks the player out (unless 1st)</div>}
+            {placement && season && <div className="placement-preview">= {season.cast_count + 1 - parseInt(placement) - (Math.max(selectedPlayers.length, 1) - 1) / 2} pts{selectedPlayers.length > 1 ? ` each (${selectedPlayers.length} tied, points split)` : ''}, marks the player out (unless 1st)</div>}
           </div>
         )}
         <div className="form-row-inline">

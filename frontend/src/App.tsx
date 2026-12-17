@@ -1,5 +1,6 @@
 import { Routes, Route, Link } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import { useShows } from './terms';
 import LandingPage from './pages/LandingPage';
 import ShowPage from './pages/ShowPage';
 import SeasonPage from './pages/SeasonPage';
@@ -17,6 +18,7 @@ import HallOfFamePage from './pages/HallOfFamePage';
 import BugReport from './components/BugReport';
 
 export default function App() {
+  const shows = useShows();
   return (
     <div className="app">
       <Navbar />
@@ -43,10 +45,14 @@ export default function App() {
       </main>
       <footer className="footer">
         <div className="footer-inner">
-          <p className="footer-brand">🔥 Survivor Fantasy Draft</p>
+          <p className="footer-brand">🔥 Fantasy Draft Leagues</p>
           <p className="footer-links">
-            <Link to="/survivor" className="footer-link">Seasons</Link>
-            <span className="footer-sep">·</span>
+            {shows.map(s => (
+              <span key={s.slug}>
+                <Link to={`/${s.slug}`} className="footer-link">{s.name}</Link>
+                <span className="footer-sep"> · </span>
+              </span>
+            ))}
             <Link to="/hall-of-fame" className="footer-link">Hall of Fame</Link>
             <span className="footer-sep">·</span>
             <Link to="/login" className="footer-link">Admin</Link>

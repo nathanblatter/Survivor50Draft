@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, ordinal } from '../api';
 import { SeasonRecap, RecapStanding } from '../types';
 import { useAppContext } from '../context/AppContext';
+import { termsOf } from '../terms';
 import { useAuth } from '../context/AuthContext';
 import { useTribes } from '../context/TribeContext';
 import RaceChart, { TEAM_COLORS } from '../components/RaceChart';
@@ -36,12 +37,13 @@ export default function RecapPage() {
   const champion = standings[0];
   const runnerUp = standings[1];
   const inProgress = !season.is_complete;
+  const terms = termsOf(show);
   const soleSurvivor = standings.flatMap(t => t.players).find(p => p.placement === 1);
   const finalists = standings.flatMap(t => t.players.map(p => ({ ...p, team: t }))).filter(p => p.placement && p.placement <= 3).sort((a, b) => a.placement! - b.placement!);
 
   const shareText = () => {
     const lines = standings.map(t => `${t.rank === 1 ? '👑' : `#${t.rank}`} ${t.name} (${t.owner_name}) — ${t.total_score.toFixed(1)}`);
-    return `🔥 ${show.name.toUpperCase()} ${season.season_number} — ${league.name} FINAL\n${lines.join('\n')}\n\n${window.location.origin}${leagueBase}/recap`;
+    return `${terms.emoji} ${show.name.toUpperCase()} ${season.season_number} — ${league.name} FINAL\n${lines.join('\n')}\n\n${window.location.origin}${leagueBase}/recap`;
   };
 
   const generate = async (team: RecapStanding) => {
@@ -142,7 +144,7 @@ export default function RecapPage() {
                     </div>
                     <div className="recap-player-name">{p.nickname || p.name.split(' ')[0]}</div>
                     <div className="recap-player-meta">
-                      {p.placement === 1 ? 'Sole Survivor' : p.placement ? ordinal(p.placement) : 'In the game'} · {Number(p.total_points).toFixed(1)}
+                      {p.placement === 1 ? terms.winner : p.placement ? ordinal(p.placement) : 'In the game'} · {Number(p.total_points).toFixed(1)}
                     </div>
                     {p.pick_number && <div className="recap-player-pick">Pick {p.pick_number}</div>}
                   </div>
@@ -180,14 +182,14 @@ export default function RecapPage() {
                 <div className="recap-podium-photo">
                   {p.photo_url ? <img src={p.photo_url} alt={p.name} /> : <span>{getInitials(p.name)}</span>}
                 </div>
-                <div className="recap-podium-place">{p.placement === 1 ? '👑 Sole Survivor' : ordinal(p.placement!)}</div>
+                <div className="recap-podium-place">{p.placement === 1 ? `👑 ${terms.winner}` : ordinal(p.placement!)}</div>
                 <div className="recap-podium-name">{p.name}</div>
                 <div className="recap-podium-team">drafted by {p.team.owner_name}</div>
               </div>
             ))}
           </div>
           {soleSurvivor && champion && champion.players.some(p => p.id === soleSurvivor.id) && (
-            <p className="recap-footnote">The champion drafted the Sole Survivor. That is how you win a fantasy league.</p>
+            <p className="recap-footnote">The champion drafted the {terms.winner}. That is how you win a fantasy league.</p>
           )}
         </section>
       )}

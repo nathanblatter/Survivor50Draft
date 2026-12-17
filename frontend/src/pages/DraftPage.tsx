@@ -4,18 +4,21 @@ import { Player, Team, DraftState } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useTribes } from '../context/TribeContext';
 import { useAppContext } from '../context/AppContext';
+import { termsOf } from '../terms';
 import { getInitials } from '../components/PlayerCard';
 
 type Sort = 'tribe' | 'name' | 'seasons';
 
 /**
- * The draft room. League members pick their own team once, then tap castaways to draft.
+ * The draft room. League members pick their own team once, then tap cast members to draft.
  * The server enforces snake order when the commissioner has started the draft.
  */
 export default function DraftPage() {
   const { isAdmin } = useAuth();
   const { activeTribes, getTribeColor } = useTribes();
-  const { season, league, leagueBase } = useAppContext();
+  const { show, season, league, leagueBase } = useAppContext();
+  const castNoun = termsOf(show).cast;
+  const castOne = castNoun.replace(/s$/, '');
   const leagueId = league?.id;
   const storageKey = leagueId ? `fantasydraft_league_${leagueId}_team` : 'fantasydraft_team';
 
@@ -174,7 +177,7 @@ export default function DraftPage() {
           </div>
           <p className="draft-progress-text">
             {draftComplete
-              ? `Draft complete — ${draftedCount} castaways claimed.`
+              ? `Draft complete — ${draftedCount} ${castNoun} claimed.`
               : totalPicks
                 ? `Pick ${Math.min(draftedCount + 1, totalPicks)} of ${totalPicks}${state?.round ? ` · Round ${state.round}` : ''}`
                 : `${draftedCount} drafted · ${available.length} available`}
@@ -271,11 +274,11 @@ export default function DraftPage() {
               <div className="draft-step-header">
                 <span className="step-number">{selectedPlayer ? '✓' : '2'}</span>
                 <span className="step-label">
-                  {myRosterFull ? 'Your roster is full' : selectedPlayer ? `Selected ${selectedPlayerObj?.name}` : canPick ? 'Tap a castaway to draft' : `Waiting for ${onClock?.name || 'your turn'}…`}
+                  {myRosterFull ? 'Your roster is full' : selectedPlayer ? `Selected ${selectedPlayerObj?.name}` : canPick ? `Tap a ${castOne} to draft` : `Waiting for ${onClock?.name || 'your turn'}…`}
                 </span>
               </div>
               <div className="draft-pool-controls">
-                <input type="search" className="form-input" placeholder="Search castaways…" value={search} onChange={e => setSearch(e.target.value)} />
+                <input type="search" className="form-input" placeholder={`Search ${castNoun}…`} value={search} onChange={e => setSearch(e.target.value)} />
                 <div className="tribe-filters compact">
                   <button className={`tribe-filter ${tribeFilter === 'all' ? 'active' : ''}`} onClick={() => setTribeFilter('all')}>All</button>
                   {activeTribes.map(tribe => (
@@ -316,7 +319,7 @@ export default function DraftPage() {
                     </button>
                   );
                 })}
-                {filteredAvailable.length === 0 && <div className="empty-state">No castaways match.</div>}
+                {filteredAvailable.length === 0 && <div className="empty-state">No {castNoun} match.</div>}
               </div>
             </div>
           )}

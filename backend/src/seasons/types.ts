@@ -61,3 +61,29 @@ export const SURVIVOR_RULES: NonNullable<SeasonSeed['scoringRules']> = [
   { eventType: 'vote_negated', points: 0.75, description: 'A vote cast against the player is negated by an idol, advantage or Shot in the Dark (per vote)' },
   { eventType: 'perfect_game', points: 5, description: 'Wins with a perfect game: no votes cast against them all season and every jury vote' },
 ];
+
+/**
+ * The Traitors scoring rules (first used for The Traitors US season 5, 2027).
+ * in_on_vote and receives_votes keep the Survivor names so the Log Episode vote tally works for both shows.
+ */
+export const TRAITORS_RULES: NonNullable<SeasonSeed['scoringRules']> = [
+  { eventType: 'placement', points: 0, description: 'Place in the game (pts = cast size + 1 - placement)', isVariable: true },
+  { eventType: 'selected_as_traitor', points: 3, description: 'Chosen as a Traitor at the start' },
+  { eventType: 'recruited_as_traitor', points: 2, description: 'Recruited (or forced) into the Traitors' },
+  { eventType: 'murders_faithful', points: 1, description: 'Traitor in the turret for a successful murder (per murder)' },
+  { eventType: 'murdered', points: -1, description: 'Murdered by the Traitors' },
+  { eventType: 'survives_murder_attempt', points: 3, description: 'Survives a murder attempt (shield or other protection)' },
+  { eventType: 'banished_as_faithful', points: -2, description: 'Banished at the Round Table as a Faithful' },
+  { eventType: 'banished_as_traitor', points: -3, description: 'Banished at the Round Table as a Traitor (caught)' },
+  { eventType: 'receives_votes', points: -0.25, description: 'Receiving votes at the Round Table (per vote)' },
+  { eventType: 'in_on_vote', points: 0.5, description: 'Votes for the player who is banished' },
+  { eventType: 'votes_for_traitor', points: 1, description: 'Faithful whose Round Table vote lands on an actual Traitor' },
+  { eventType: 'traitor_votes_out_traitor', points: 2, description: 'Traitor who votes to banish a fellow Traitor, and it works' },
+  { eventType: 'wins_shield', points: 2, description: 'Wins or is given a shield' },
+  { eventType: 'wins_power', points: 1, description: 'Wins or finds another power (dagger, seer, extra vote)' },
+  { eventType: 'wins_mission', points: 0.5, description: 'On the winning side of a mission, or helps add money to the pot' },
+  { eventType: 'makes_finale', points: 5, description: 'Still in the game when the finale endgame begins' },
+  { eventType: 'wins_as_faithful', points: 15, description: 'Wins the game as a Faithful' },
+  { eventType: 'wins_as_traitor', points: 25, description: 'Wins the game as a Traitor' },
+  { eventType: 'quits_or_medevac', points: -2, description: 'Quits or is medically evacuated' },
+];

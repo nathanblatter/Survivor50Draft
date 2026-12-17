@@ -34,7 +34,7 @@ export default function DashboardTab({ goTo }: { goTo: (tab: string) => void }) 
   if (!season) return null;
 
   const steps: Step[] = [
-    { key: 'cast', label: 'Cast loaded', done: players.length > 0, detail: players.length ? `${players.length} castaways, ${players.filter(p => p.photo_url).length} with photos` : 'No players yet', action: { label: 'Cast & Tribes', tab: 'cast' } },
+    { key: 'cast', label: 'Cast loaded', done: players.length > 0, detail: players.length ? `${players.length} cast members, ${players.filter(p => p.photo_url).length} with photos` : 'No players yet', action: { label: 'Cast & Tribes', tab: 'cast' } },
     { key: 'tribes', label: 'Tribes named', done: tribes.filter(t => t.is_active).length > 0 && placeholderTribes.length === 0, detail: placeholderTribes.length ? `${placeholderTribes.map(t => t.name).join(' / ')} are placeholder names — rename when CBS reveals them` : `${tribes.filter(t => t.is_active).length} active tribes`, action: { label: 'Rename tribes', tab: 'cast' } },
     { key: 'league', label: 'League created', done: leagues.length > 0, detail: leagues.length ? `${leagues.length} league${leagues.length === 1 ? '' : 's'} · invite link ready` : 'Create a league so people can join', action: { label: 'Leagues', tab: 'league' } },
     { key: 'teams', label: 'Teams in', done: teams.length >= 2, detail: league ? `${teams.length} teams in ${league.name}` : '—', action: { label: 'Add teams', tab: 'league' } },
@@ -90,7 +90,7 @@ export default function DashboardTab({ goTo }: { goTo: (tab: string) => void }) 
           <div className="dash-actions">
             <button className="dash-action" onClick={() => { setEpisode(lastLogged + 1); goTo('episode'); }}>
               <span className="dash-action-icon">📺</span>
-              <span><strong>Log episode {lastLogged + 1}</strong><small>Challenges, tribal council, idols — one submit</small></span>
+              <span><strong>Log episode {lastLogged + 1}</strong><small>Challenges, the vote, everything else — one submit</small></span>
             </button>
             <button className="dash-action" onClick={() => goTo('recap')}>
               <span className="dash-action-icon">📜</span>

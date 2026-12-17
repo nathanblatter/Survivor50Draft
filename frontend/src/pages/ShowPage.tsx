@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { termsOf } from '../terms';
 import { Show, Season } from '../types';
 
 export default function ShowPage() {
@@ -31,7 +32,7 @@ export default function ShowPage() {
       <div className="season-card-number">Season {season.season_number}</div>
       {season.name && <div className="season-card-name">{season.name}</div>}
       <div className="season-card-meta">
-        {season.player_count || season.cast_count} castaways
+        {season.player_count || season.cast_count} {termsOf(show).cast}
         {' · '}
         {season.league_count || 0} league{(season.league_count || 0) !== 1 ? 's' : ''}
       </div>
