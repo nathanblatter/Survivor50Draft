@@ -11,6 +11,7 @@ import CastPage from './pages/CastPage';
 import ScoreboardPage from './pages/ScoreboardPage';
 import TeamDetailPage from './pages/TeamDetailPage';
 import LoginPage from './pages/LoginPage';
+import JoinPage from './pages/JoinPage';
 import DraftPage from './pages/DraftPage';
 import AdminPage from './pages/admin/AdminPage';
 import GameStatePage from './pages/GameStatePage';
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/hall-of-fame" element={<HallOfFamePage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/join" element={<JoinPage />} />
           <Route path="/admin" element={<AdminPage />} />
 
           <Route path="/:showSlug" element={<ShowPage />} />
@@ -69,7 +71,7 @@ export default function App() {
               <Link to="/" className="footer-link">Survivor</Link>
             )}
             <span className="footer-sep">·</span>
-            <Link to="/login" className="footer-link">Admin</Link>
+            <Link to="/login" className="footer-link">Sign in</Link>
           </p>
         </div>
       </footer>

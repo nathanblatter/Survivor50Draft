@@ -8,19 +8,26 @@
  * → exchange, verify the token is the OWNER's, mint this app's admin JWT and hand
  * it to the SPA as `/login#token=…` (fragment, never query string).
  *
- * The JWT shape ({ admin: true }, JWT_SECRET, 7d) and GET /verify are unchanged,
- * so authMiddleware and every admin route keep working as before.
+ * Team owners sign in through the same flow with a passkey of their own. The first
+ * time, they arrive from a one-time link the commissioner sent (/join#t=…): the login
+ * page trades the link's token for passkey-creation options (/invite/redeem), the
+ * browser creates the passkey, and /invite/finish registers it, which also completes
+ * the parked sign-in. Afterwards they use "Sign in with your passkey" (/passkey/*).
+ * Either way the callback sees a token whose subject is "usr:<id>", finds the team
+ * that Squawk user was invited for, and mints a player session for that team.
+ *
+ * Session tokens are made and told apart in middleware/auth.ts.
  */
 
 import { Router, Request, Response } from 'express';
 import dotenv from 'dotenv';
 import { createHash, randomBytes } from 'crypto';
-import jwt from 'jsonwebtoken';
-import { SquawkClient, OwnerTokenVerifier, configFromEnv, mapSquawkError } from '../lib/squawk';
+import pool from '../db';
+import { hasAdminToken, signAdminToken, signPlayerToken, whoIs } from '../middleware/auth';
+import { SquawkClient, OwnerTokenVerifier, configFromEnv, mapSquawkError, OWNER_SUBJECT, USER_SUBJECT_PREFIX } from '../lib/squawk';
 
 dotenv.config();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fantasydraft-secret-key';
 const STATE_TTL_MS = 5 * 60_000;
 const LOGIN_PAGE = '/login';
 
@@ -63,16 +70,43 @@ router.get('/config', (_req, res) => {
 });
 
 router.get('/verify', (req: Request, res: Response) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) {
-    res.status(401).json({ valid: false });
+  if (hasAdminToken(req.headers.authorization)) res.json({ valid: true });
+  else res.status(401).json({ valid: false });
+});
+
+/** The signed-in team owner's team and where it lives. 401 when the token is not a live player session. */
+router.get('/me', async (req: Request, res: Response) => {
+  const who = whoIs(req.headers.authorization);
+  if (who.kind !== 'player') {
+    res.status(401).json({ error: 'Not signed in' });
     return;
   }
   try {
-    jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
-    res.json({ valid: true });
-  } catch {
-    res.status(401).json({ valid: false });
+    const r = await pool.query(`
+      SELECT t.id, t.name, t.owner_name, l.id AS league_id, l.name AS league_name, l.invite_code,
+             s.id AS season_id, s.season_number, sh.slug AS show_slug
+      FROM team_logins tl
+      JOIN teams t ON t.id = tl.team_id
+      JOIN leagues l ON l.id = t.league_id
+      JOIN seasons s ON s.id = l.season_id
+      JOIN shows sh ON sh.id = s.show_id
+      WHERE tl.team_id = $1 AND tl.squawk_user_id = $2
+    `, [who.teamId, who.uid]);
+    // The team was deleted, or its sign-in was reset by the commissioner: the session is over.
+    if (r.rows.length === 0) {
+      res.status(401).json({ error: 'Not signed in' });
+      return;
+    }
+    const row = r.rows[0];
+    res.json({
+      team: { id: row.id, name: row.name, owner_name: row.owner_name },
+      league: { id: row.league_id, name: row.league_name, invite_code: row.invite_code },
+      season: { id: row.season_id, number: row.season_number },
+      show_slug: row.show_slug,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to load your team' });
   }
 });
 
@@ -115,15 +149,28 @@ router.get('/callback', async (req, res) => {
   if (!stashed || stashed.exp < Date.now()) return loginError(res, 'state_mismatch');
   try {
     const tokens = await squawk.exchangeCode(code, stashed.verifier);
-    const claims = await verifier!.verify(tokens.access_token ?? '');
+    const claims = await verifier!.verifyAccess(tokens.access_token ?? '');
     if (!claims) {
-      console.warn('squawk access token failed verification (not a valid owner token)');
+      console.warn('squawk access token failed verification');
       return loginError(res, 'invalid_token');
     }
-    const token = jwt.sign({ admin: true }, JWT_SECRET, { expiresIn: '7d' });
-    console.log('admin signed in via squawk (owner)');
     res.setHeader('Cache-Control', 'no-store');
-    res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ token })}`);
+    if (claims.sub === OWNER_SUBJECT) {
+      console.log('admin signed in via squawk (owner)');
+      return res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ token: signAdminToken() })}`);
+    }
+    // A team owner: the Squawk user this token names was invited for exactly one team.
+    const uid = claims.sub.slice(USER_SUBJECT_PREFIX.length);
+    const team = await pool.query(
+      'UPDATE team_logins SET claimed_at = COALESCE(claimed_at, NOW()) WHERE squawk_user_id = $1 RETURNING team_id',
+      [uid],
+    );
+    if (team.rows.length === 0) {
+      console.warn('squawk user has no team here');
+      return loginError(res, 'no_team');
+    }
+    console.log(`team ${team.rows[0].team_id} owner signed in via squawk`);
+    res.redirect(302, `${LOGIN_PAGE}#${new URLSearchParams({ player: signPlayerToken(team.rows[0].team_id, uid) })}`);
   } catch (err) {
     const m = mapSquawkError(err);
     console.warn('squawk code exchange failed:', err instanceof Error ? err.message : String(err));
@@ -157,6 +204,76 @@ router.post('/owner/finish', async (req, res) => {
   }
   try {
     const out = await squawk.loginOwnerFinish(challengeId, credential);
+    res.json({ redirect_to: out.redirect_to });
+  } catch (err) {
+    sendSquawkError(res, err);
+  }
+});
+
+// ── Team owners: first passkey from an invite link, then passkey sign-in ──
+
+router.post('/invite/redeem', async (req, res) => {
+  const body = obj(req.body) ?? {};
+  const token = str(body.token, 128);
+  const loginChallenge = str(body.login_challenge);
+  if (!token || !loginChallenge) {
+    res.status(400).json({ error: 'invalid_request', message: 'An invite token and a login challenge are required.' });
+    return;
+  }
+  try {
+    const out = await squawk.redeemPasskeyInvite(token, loginChallenge);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ challenge_id: out.challenge_id, options: out.options, user_id: out.user.id });
+  } catch (err) {
+    sendSquawkError(res, err);
+  }
+});
+
+router.post('/invite/finish', async (req, res) => {
+  const body = obj(req.body) ?? {};
+  const challengeId = str(body.challenge_id);
+  const userId = str(body.user_id, 64);
+  const credential = obj(body.credential);
+  if (!challengeId || !userId || !credential) {
+    res.status(400).json({ error: 'invalid_request', message: 'A challenge id, a user id and a credential are required.' });
+    return;
+  }
+  try {
+    const out = await squawk.finishPasskeyRegistration(userId, challengeId, credential, str(body.device, 60) ?? 'Passkey');
+    if (!out.redirect_to) {
+      res.status(409).json({ error: 'login_expired', message: 'Your passkey is saved, but this sign-in expired. Sign in with it now.' });
+      return;
+    }
+    res.json({ redirect_to: out.redirect_to });
+  } catch (err) {
+    sendSquawkError(res, err);
+  }
+});
+
+router.post('/passkey/begin', async (req, res) => {
+  const loginChallenge = str(obj(req.body)?.login_challenge);
+  if (!loginChallenge) {
+    res.status(400).json({ error: 'invalid_request', message: 'A login challenge is required.' });
+    return;
+  }
+  try {
+    const out = await squawk.loginPasskeyBegin(loginChallenge);
+    res.json({ challenge_id: out.challenge_id, options: out.options });
+  } catch (err) {
+    sendSquawkError(res, err);
+  }
+});
+
+router.post('/passkey/finish', async (req, res) => {
+  const body = obj(req.body) ?? {};
+  const challengeId = str(body.challenge_id);
+  const credential = obj(body.credential);
+  if (!challengeId || !credential) {
+    res.status(400).json({ error: 'invalid_request', message: 'A challenge id and a credential are required.' });
+    return;
+  }
+  try {
+    const out = await squawk.loginPasskeyFinish(challengeId, credential);
     res.json({ redirect_to: out.redirect_to });
   } catch (err) {
     sendSquawkError(res, err);

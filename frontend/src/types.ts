@@ -109,6 +109,8 @@ export interface Team {
   draft_order: number | null;
   /** Sits out the draft and is handed everyone left undrafted when it ends. */
   takes_leftovers?: boolean;
+  /** The owner signed in with a passkey: only they (or the commissioner) pick for this team. */
+  claimed?: boolean;
   players: Player[];
   total_score: number;
   week?: TeamWeek | null;
@@ -304,4 +306,39 @@ export interface Extraction {
   usage: { input_tokens: number; output_tokens: number; model: string };
   /** Readable digest of what Wikipedia had for this episode (null when it was skipped or empty). */
   wikipedia: { title: string; facts: string } | null;
+}
+
+/** The signed-in team owner. */
+export interface Me {
+  team: { id: number; name: string; owner_name: string };
+  league: { id: number; name: string; invite_code: string };
+  season: { id: number; number: number };
+  show_slug: string;
+}
+
+export interface TeamLogin {
+  team_id: number;
+  name: string;
+  owner_name: string;
+  phone: string | null;
+  claimed_at: string | null;
+  invite_expires_at: string | null;
+  invite_texted_at: string | null;
+  invite_open: boolean | null;
+}
+
+export interface LeagueLogins {
+  /** The server can send texts. */
+  texting: boolean;
+  /** Passkey sign-in is configured. */
+  signin: boolean;
+  teams: TeamLogin[];
+}
+
+export interface TeamInvite {
+  link: string;
+  text: string;
+  sent: boolean;
+  send_error?: string;
+  expires_at: string;
 }

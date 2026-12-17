@@ -1,14 +1,19 @@
 import {
   Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState,
-  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction,
+  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite,
 } from './types';
 
 const API_BASE = '/api';
 export const TOKEN_KEY = 'fantasydraft_token';
+/** A team owner's session (signed in with their own passkey). */
+export const PLAYER_TOKEN_KEY = 'fantasydraft_player';
+/** The one-time token from a /join link, held only until the passkey is created. */
+export const JOIN_TOKEN_KEY = 'fantasydraft_join';
 
 function getHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const token = localStorage.getItem(TOKEN_KEY);
+  // The commissioner's token wins when one browser holds both: it can do everything a player can.
+  const token = localStorage.getItem(TOKEN_KEY) || localStorage.getItem(PLAYER_TOKEN_KEY);
   if (token) headers['Authorization'] = `Bearer ${token}`;
   return headers;
 }
@@ -55,7 +60,29 @@ export const api = {
         '/auth/owner/begin', { login_challenge }),
     ownerFinish: (challenge_id: string, credential: unknown) =>
       authPost<{ redirect_to: string }>('/auth/owner/finish', { challenge_id, credential }),
+    passkeyBegin: (login_challenge: string) =>
+      authPost<{ challenge_id: string; options: { publicKey: PublicKeyCredentialRequestOptionsJSON } }>(
+        '/auth/passkey/begin', { login_challenge }),
+    passkeyFinish: (challenge_id: string, credential: unknown) =>
+      authPost<{ redirect_to: string }>('/auth/passkey/finish', { challenge_id, credential }),
+    inviteRedeem: (token: string, login_challenge: string) =>
+      authPost<{ challenge_id: string; user_id: string; options: { publicKey: PublicKeyCredentialCreationOptionsJSON } }>(
+        '/auth/invite/redeem', { token, login_challenge }),
+    inviteFinish: (challenge_id: string, user_id: string, credential: unknown) =>
+      authPost<{ redirect_to: string }>('/auth/invite/finish', { challenge_id, user_id, credential }),
+    /** The signed-in team owner's team; rejects when there is no live player session. */
+    me: async (): Promise<Me> => {
+      const res = await fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${localStorage.getItem(PLAYER_TOKEN_KEY) ?? ''}` } });
+      if (!res.ok) throw new Error('Not signed in');
+      return res.json();
+    },
   },
+
+  // Team sign-ins (commissioner)
+  getLeagueLogins: (leagueId: number) => request<LeagueLogins>(`/leagues/${leagueId}/logins`),
+  setTeamPhone: (teamId: number, phone: string) => request<{ phone: string | null }>(`/teams/${teamId}/phone`, { method: 'PUT', body: JSON.stringify({ phone }) }),
+  inviteTeam: (teamId: number, send: boolean) => post<TeamInvite>(`/teams/${teamId}/invite`, { send }),
+  resetTeamLogin: (teamId: number) => del(`/teams/${teamId}/login`),
 
   // Landing / archive
   getFeatured: (show?: string) => request<Featured | null>(`/featured${show ? `?show=${show}` : ''}`),

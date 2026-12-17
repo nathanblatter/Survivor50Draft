@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
-import { authMiddleware, hasAdminToken } from '../middleware/auth';
+import { authMiddleware, whoIs } from '../middleware/auth';
 
 const router = Router();
 
@@ -179,7 +179,8 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
     res.status(400).json({ error: 'team_id and player_id are required' });
     return;
   }
-  const isAdmin = hasAdminToken(req.headers.authorization);
+  const who = whoIs(req.headers.authorization);
+  const isAdmin = who.kind === 'admin';
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -190,6 +191,13 @@ router.post('/leagues/:leagueId/draft/pick', async (req: Request, res: Response)
     if (teamCheck.rows.length === 0) {
       await client.query('ROLLBACK');
       res.status(400).json({ error: 'Team not found in this league' });
+      return;
+    }
+    // A team whose owner has signed in with a passkey is theirs alone to pick for.
+    const claimed = await client.query('SELECT 1 FROM team_logins WHERE team_id = $1 AND claimed_at IS NOT NULL', [team_id]);
+    if (claimed.rows.length > 0 && !isAdmin && !(who.kind === 'player' && who.teamId === Number(team_id))) {
+      await client.query('ROLLBACK');
+      res.status(403).json({ error: `${teamCheck.rows[0].name} is claimed: only its owner can pick for it. Sign in with your passkey.` });
       return;
     }
     if (teamCheck.rows[0].takes_leftovers) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { leaguePath, useAuth } from '../context/AuthContext';
 import { Featured, HallOfFameEntry } from '../types';
 import { termsOf } from '../terms';
 
@@ -10,6 +11,7 @@ import { termsOf } from '../terms';
  */
 export default function LandingPage() {
   const navigate = useNavigate();
+  const { me } = useAuth();
   const [featured, setFeatured] = useState<Featured | null | undefined>(undefined);
   const [leagueCount, setLeagueCount] = useState<number | null>(null);
   const [hall, setHall] = useState<HallOfFameEntry[]>([]);
@@ -46,6 +48,16 @@ export default function LandingPage() {
           )}
         </div>
       </section>
+
+      {me && (
+        <Link to={leaguePath(me)} className="my-team-card">
+          <div className="my-team-head">
+            <span className="my-team-label">Your team</span>
+            <strong>{me.team.name}</strong>
+          </div>
+          <div className="my-team-stats"><span>{me.league.name} &rarr;</span></div>
+        </Link>
+      )}
 
       {hall.length > 0 && (
         <section className="section">

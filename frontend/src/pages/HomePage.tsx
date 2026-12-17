@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, eventLabel, formatPoints } from '../api';
 import { Team, ScoringEvent, ScoringRule } from '../types';
 import { useAppContext } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { termsOf } from '../terms';
 import ShareButton from '../components/ShareButton';
 
@@ -27,6 +28,7 @@ function daysUntil(date: string): number {
 
 export default function HomePage() {
   const { show, season, league, leagueBase } = useAppContext();
+  const { me } = useAuth();
   const [teams, setTeams] = useState<Team[]>([]);
   const [recentEvents, setRecentEvents] = useState<ScoringEvent[]>([]);
   const [rules, setRules] = useState<ScoringRule[]>([]);
@@ -43,6 +45,9 @@ export default function HomePage() {
   const showName = show.name.toUpperCase();
   const seasonNum = ` ${season.season_number}`;
   const draftedCount = teams.reduce((n, t) => n + (t.players?.length || 0), 0);
+  // teams arrive sorted by score, so the index is the rank.
+  const myRank = me ? teams.findIndex(t => t.id === me.team.id) + 1 : 0;
+  const myTeam = myRank > 0 ? teams[myRank - 1] : null;
   const preSeason = !season.is_complete && recentEvents.length === 0;
   const premiereDays = season.premiere_date ? daysUntil(season.premiere_date) : null;
   const champion = season.is_complete && teams.length > 0 ? teams[0] : null;
@@ -110,6 +115,27 @@ export default function HomePage() {
         </section>
       )}
 
+      {myTeam && (
+        <Link to={`${leagueBase}/team/${myTeam.id}`} className="my-team-card">
+          <div className="my-team-head">
+            <span className="my-team-label">Your team</span>
+            <strong>{myTeam.name}</strong>
+          </div>
+          <div className="my-team-stats">
+            <span><b>#{myRank}</b> of {teams.length}</span>
+            <span><b>{myTeam.total_score.toFixed(1)}</b> pts</span>
+            {myTeam.week && <span title={myTeam.week.label}>{myTeam.week.emoji} this week</span>}
+          </div>
+          <div className="my-team-roster">
+            {myTeam.players.length === 0
+              ? 'No one drafted yet.'
+              : myTeam.players.map(p => (
+                <span key={p.id} className={p.is_eliminated ? 'out' : ''}>{p.nickname || p.name.split(' ')[0]}</span>
+              ))}
+          </div>
+        </Link>
+      )}
+
       {teams.length > 0 && (
         <section className="section">
           <div className="section-header">
@@ -118,7 +144,7 @@ export default function HomePage() {
           </div>
           <div className="standings-preview">
             {teams.slice(0, 8).map((team, idx) => (
-              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className="standing-row">
+              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className={`standing-row ${myTeam?.id === team.id ? 'mine' : ''}`}>
                 <span className="standing-rank">{idx === 0 && season.is_complete ? '👑' : `#${idx + 1}`}</span>
                 <span className="standing-name">{team.week && <span className="team-mood" title={team.week.label}>{team.week.emoji} </span>}{team.name}</span>
                 <span className="standing-owner">{team.owner_name}</span>

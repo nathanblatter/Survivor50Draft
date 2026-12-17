@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { api, eventLabel, formatPoints } from '../api';
 import { Team, ScoringRule, ScoringEvent } from '../types';
 import { useAppContext } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import PlayerCard from '../components/PlayerCard';
 import ShareButton from '../components/ShareButton';
 
 export default function ScoreboardPage() {
   const { show, season, league, leagueBase } = useAppContext();
+  const { me } = useAuth();
   const [teams, setTeams] = useState<Team[]>([]);
   const [rules, setRules] = useState<ScoringRule[]>([]);
   const [events, setEvents] = useState<ScoringEvent[]>([]);
@@ -69,7 +71,7 @@ export default function ScoreboardPage() {
             <div className="empty-state">No teams yet. <Link to={`${leagueBase}/draft`}>Start the draft</Link>.</div>
           ) : (
             teams.map((team, idx) => (
-              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className="team-card-link">
+              <Link to={`${leagueBase}/team/${team.id}`} key={team.id} className={`team-card-link ${me?.team.id === team.id ? 'mine' : ''}`}>
                 <div className="team-card">
                   <div className="team-rank">
                     {idx === 0 && <span className="crown">👑</span>}

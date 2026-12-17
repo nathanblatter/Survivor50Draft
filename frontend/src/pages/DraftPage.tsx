@@ -14,7 +14,7 @@ type Sort = 'tribe' | 'name' | 'seasons';
  * The server enforces snake order when the commissioner has started the draft.
  */
 export default function DraftPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, me } = useAuth();
   const { activeTribes, getTribeColor } = useTribes();
   const { show, season, league, leagueBase } = useAppContext();
   const castNoun = termsOf(show).cast;
@@ -60,6 +60,10 @@ export default function DraftPage() {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { clearInterval(interval); clearInterval(tick); };
   }, [loadData]);
+
+  // Signed in with a passkey for a team in this league: that is who you are here, no picking.
+  const signedInTeam = me && leagueId && me.league.id === leagueId ? me.team.id : 0;
+  useEffect(() => { if (signedInTeam) setMyTeam(signedInTeam); }, [signedInTeam]);
 
   useEffect(() => {
     if (myTeam) localStorage.setItem(storageKey, String(myTeam));
@@ -239,13 +243,14 @@ export default function DraftPage() {
               <div className="draft-step-header">
                 <span className="step-number">{myTeam ? '✓' : '1'}</span>
                 <span className="step-label">{myTeam ? `You are ${myTeamObj?.name || '…'}` : 'Which team are you?'}</span>
-                {myTeam > 0 && <button className="step-change-btn" onClick={() => setMyTeam(0)}>Change</button>}
+                {myTeam > 0 && !signedInTeam && <button className="step-change-btn" onClick={() => setMyTeam(0)}>Change</button>}
               </div>
               {!myTeam && (
                 <div className="team-picker">
                   {teams.filter(t => !t.takes_leftovers).map(t => (
-                    <button key={t.id} className="team-pick-btn" onClick={() => setMyTeam(t.id)}>
-                      <strong>{t.name}</strong>
+                    <button key={t.id} className="team-pick-btn" onClick={() => setMyTeam(t.id)} disabled={Boolean(t.claimed) && !isAdmin}
+                      title={t.claimed && !isAdmin ? `${t.owner_name} signed in with a passkey; only they can pick for this team` : undefined}>
+                      <strong>{t.claimed ? '🔒 ' : ''}{t.name}</strong>
                       <span>{t.owner_name}</span>
                       <span className="team-pick-count">{t.players?.length || 0}{rosterSize ? `/${rosterSize}` : ''} picks</span>
                     </button>

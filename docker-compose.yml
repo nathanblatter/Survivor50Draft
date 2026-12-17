@@ -10,6 +10,8 @@ services:
       PORT: 3001
       FLIGHTDECK_URL: ${FLIGHTDECK_URL:-http://flightdeck:8080}
       FLIGHTDECK_INGEST_KEY: ${FLIGHTDECK_INGEST_KEY}
+      # The calling agent's Tailscale-only door: sign-in links are texted through its number.
+      CALLING_AGENT_URL: ${CALLING_AGENT_URL:-http://100.79.61.79:4303}
     networks:
       - default
       - flightdeck

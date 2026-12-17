@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
-import { Team } from '../../types';
+import { LeagueLogins, Team, TeamLogin } from '../../types';
 import { useAdmin } from './AdminContext';
 
 export default function LeagueTab() {
@@ -15,6 +15,58 @@ export default function LeagueTab() {
   const [editName, setEditName] = useState('');
   const [editOwner, setEditOwner] = useState('');
   const [copied, setCopied] = useState(false);
+  const [logins, setLogins] = useState<LeagueLogins | null>(null);
+  const [phones, setPhones] = useState<Record<number, string>>({});
+  const [lastText, setLastText] = useState<string | null>(null);
+  const [working, setWorking] = useState<number | null>(null);
+
+  const loadLogins = () => {
+    if (!league) { setLogins(null); return; }
+    api.getLeagueLogins(league.id).then(l => {
+      setLogins(l);
+      setPhones(Object.fromEntries(l.teams.map(t => [t.team_id, t.phone ?? ''])));
+    }).catch(console.error);
+  };
+  useEffect(loadLogins, [league?.id, teams.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const savePhone = async (t: TeamLogin) => {
+    const typed = (phones[t.team_id] ?? '').trim();
+    if (typed === (t.phone ?? '')) return;
+    try { await api.setTeamPhone(t.team_id, typed); loadLogins(); flash(typed ? `Number saved for ${t.owner_name}` : 'Number removed'); }
+    catch (err: any) { flash(err.message, 'error'); }
+  };
+
+  /** Mint a fresh one-time link; with send, text it to the owner, otherwise copy it. */
+  const invite = async (t: TeamLogin, send: boolean) => {
+    if (send && !window.confirm(`Text ${t.owner_name} a sign-in link at ${t.phone}? It replaces any link you sent them before.`)) return;
+    setWorking(t.team_id);
+    try {
+      const out = await api.inviteTeam(t.team_id, send);
+      setLastText(out.text);
+      if (send) {
+        if (out.sent) flash(`Link texted to ${t.owner_name}`);
+        else flash(`Not sent: ${out.send_error}. The link is below; copy it instead.`, 'error');
+      } else {
+        await navigator.clipboard.writeText(out.link).catch(() => undefined);
+        flash(`Link for ${t.owner_name} copied. It works once and lasts 7 days.`);
+      }
+      loadLogins();
+    } catch (err: any) { flash(err.message, 'error'); }
+    finally { setWorking(null); }
+  };
+
+  const resetLogin = async (t: TeamLogin) => {
+    if (!window.confirm(`Remove ${t.owner_name}'s passkey and sign them out? They will need a new link.`)) return;
+    try { await api.resetTeamLogin(t.team_id); loadLogins(); loadTeams(); flash(`${t.owner_name}'s sign-in was reset`); }
+    catch (err: any) { flash(err.message, 'error'); }
+  };
+
+  const loginStatus = (t: TeamLogin): { text: string; ok: boolean } => {
+    if (t.claimed_at) return { text: `Signed in since ${new Date(t.claimed_at).toLocaleDateString()}`, ok: true };
+    if (t.invite_open) return { text: `${t.invite_texted_at ? 'Link texted' : 'Link made'}, not used yet (expires ${new Date(t.invite_expires_at!).toLocaleDateString()})`, ok: false };
+    if (t.invite_expires_at) return { text: 'Link expired or replaced', ok: false };
+    return { text: 'No link yet', ok: false };
+  };
 
   const loadTeams = () => { if (league) api.getLeagueTeams(league.id).then(setTeams).catch(console.error); else setTeams([]); };
   useEffect(loadTeams, [league?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,6 +175,41 @@ export default function LeagueTab() {
             <button type="submit" className="btn btn-primary" disabled={!teamName.trim() || !ownerName.trim()}>Add team</button>
             <p className="text-muted" style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>League members can also create their own team from the draft room.</p>
           </form>
+
+          {logins && logins.teams.length > 0 && (
+            <div className="scoring-form">
+              <h3>Team sign-ins</h3>
+              <p className="summary-desc">
+                Text each owner a one-time link. They tap it, save a passkey with Face ID, and from then on the site knows them:
+                only they can draft for their team, and their team is front and centre all season.
+                {!logins.signin && ' Sign-in is not configured on this server.'}
+                {logins.signin && !logins.texting && ' Texting is not set up on this server, so copy each link and send it yourself.'}
+              </p>
+              {logins.teams.map(t => {
+                const status = loginStatus(t);
+                return (
+                  <div key={t.team_id} className="login-row">
+                    <div className="login-who">
+                      <strong>{t.owner_name}</strong>
+                      <span className={`login-status ${status.ok ? 'ok' : ''}`}>{t.name} · {status.text}</span>
+                    </div>
+                    <input className="form-input" type="tel" inputMode="tel" autoComplete="off" placeholder="Mobile number" aria-label={`${t.owner_name}'s mobile number`}
+                      value={phones[t.team_id] ?? ''} onChange={e => setPhones(p => ({ ...p, [t.team_id]: e.target.value }))}
+                      onBlur={() => savePhone(t)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                    <div className="login-actions">
+                      <button className="btn btn-primary btn-small" disabled={!logins.signin || !logins.texting || !t.phone || working === t.team_id} onClick={() => invite(t, true)}
+                        title={!t.phone ? 'Add a mobile number first' : undefined}>
+                        {t.claimed_at || t.invite_open ? 'Text a new link' : 'Text link'}
+                      </button>
+                      <button className="btn btn-secondary btn-small" disabled={!logins.signin || working === t.team_id} onClick={() => invite(t, false)}>Copy link</button>
+                      {(t.claimed_at || t.invite_expires_at) && <button className="btn btn-danger btn-small" onClick={() => resetLogin(t)}>Reset</button>}
+                    </div>
+                  </div>
+                );
+              })}
+              {lastText && <p className="login-preview"><strong>Last message:</strong> {lastText}</p>}
+            </div>
+          )}
 
           <div className="existing-teams">
             <h3>Teams ({teams.length})</h3>

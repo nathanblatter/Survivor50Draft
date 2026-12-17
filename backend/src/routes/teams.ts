@@ -7,8 +7,10 @@ const router = Router();
 
 /** Teams in a league with rosters and total scores, sorted by score. */
 export async function getTeamsWithScores(leagueId: number) {
+  // claimed: the owner has signed in with a passkey, so only they (or the commissioner) pick for it.
   const teamsResult = await pool.query(
-    'SELECT * FROM teams t WHERE t.league_id = $1 ORDER BY t.draft_order NULLS LAST, t.id',
+    `SELECT t.*, EXISTS (SELECT 1 FROM team_logins tl WHERE tl.team_id = t.id AND tl.claimed_at IS NOT NULL) AS claimed
+     FROM teams t WHERE t.league_id = $1 ORDER BY t.draft_order NULLS LAST, t.id`,
     [leagueId]
   );
   const playersResult = await pool.query(`

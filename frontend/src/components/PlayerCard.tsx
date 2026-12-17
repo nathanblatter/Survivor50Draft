@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Player } from '../types';
 import { useTribes } from '../context/TribeContext';
 import { useAppContext } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { termsOf } from '../terms';
 
 export function getInitials(name: string): string {
@@ -23,6 +24,8 @@ interface PlayerCardProps {
 export default function PlayerCard({ player, onClick, selected, compact, showScore, badge, hideTeam }: PlayerCardProps) {
   const { getTribeColor } = useTribes();
   const { leagueBase, show } = useAppContext();
+  const { me } = useAuth();
+  const mine = Boolean(me && player.team_id && player.team_id === me.team.id);
   const tribeColor = getTribeColor(player.tribe);
   const displayName = player.nickname || player.name.split(' ')[0];
   const history = player.tribe_history || [];
@@ -34,7 +37,7 @@ export default function PlayerCard({ player, onClick, selected, compact, showSco
 
   return (
     <div
-      className={`player-card ${compact ? 'compact' : ''} ${selected ? 'selected' : ''} ${player.is_eliminated ? 'eliminated' : ''} ${player.quit ? 'quitter' : ''} ${isWinner ? 'winner' : ''} ${onClick ? 'clickable' : ''}`}
+      className={`player-card ${mine ? 'mine' : ''} ${compact ? 'compact' : ''} ${selected ? 'selected' : ''} ${player.is_eliminated ? 'eliminated' : ''} ${player.quit ? 'quitter' : ''} ${isWinner ? 'winner' : ''} ${onClick ? 'clickable' : ''}`}
       onClick={onClick}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}

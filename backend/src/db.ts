@@ -192,6 +192,17 @@ export async function initDB() {
       CREATE INDEX IF NOT EXISTS idx_team_players_player ON team_players(player_id);
       ALTER TABLE leagues ADD COLUMN IF NOT EXISTS roster_size INTEGER;
       ALTER TABLE teams ADD COLUMN IF NOT EXISTS takes_leftovers BOOLEAN NOT NULL DEFAULT FALSE;
+      -- A team owner's sign-in (Squawk passkey invite). Kept apart from teams because teams are
+      -- public and a phone number is not.
+      CREATE TABLE IF NOT EXISTS team_logins (
+        team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+        phone VARCHAR(20),
+        squawk_user_id VARCHAR(64) UNIQUE,
+        invite_id TEXT,
+        invite_expires_at TIMESTAMPTZ,
+        invite_texted_at TIMESTAMPTZ,
+        claimed_at TIMESTAMPTZ
+      );
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS seconds_per_pick INTEGER;
       ALTER TABLE scoring_events ADD COLUMN IF NOT EXISTS is_neutral BOOLEAN NOT NULL DEFAULT FALSE;

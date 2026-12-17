@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { leaguePath, useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
 import { termsOf, useSection } from '../terms';
 
 export default function Navbar() {
-  const { isAdmin, logout } = useAuth();
+  const { isAdmin, logout, me, logoutPlayer } = useAuth();
+  const myLeague = me ? leaguePath(me) : '';
   const { show, season, league, leagueBase } = useAppContext();
   const location = useLocation();
   const section = useSection();
@@ -71,6 +72,14 @@ export default function Navbar() {
               <>
                 <Link to={`/${section.slug}`} className={isActive(`/${section.slug}`)} onClick={close}>Seasons</Link>
                 {section.slug === 'survivor' && <Link to="/hall-of-fame" className={isActive('/hall-of-fame')} onClick={close}>Hall of Fame</Link>}
+              </>
+            )}
+            {me && (
+              <>
+                <Link to={`${myLeague}/team/${me.team.id}`} className={`${isActive(`${myLeague}/team/${me.team.id}`)} nav-me`} onClick={close} title={`Signed in as ${me.team.owner_name}`}>
+                  {me.team.name}
+                </Link>
+                {!isAdmin && <button onClick={() => { logoutPlayer(); close(); }} className="nav-btn logout-btn">Sign out</button>}
               </>
             )}
             {isAdmin && (

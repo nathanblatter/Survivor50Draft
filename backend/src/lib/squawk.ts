@@ -160,6 +160,49 @@ export class SquawkClient {
     });
   }
 
+  // ── Team owners: passkey invites and passkey sign-in ─────────────────────
+
+  /** Mint a one-time link token for `username` (ours: team-<id>). No roles: a player token carries no scope. */
+  mintPasskeyInvite(username: string, name: string, ttlSeconds: number) {
+    return this.call<{ id: string; token: string; expires_at: string; user: { id: string } }>('POST', '/v1/passkey-invites', {
+      json: { username, name, roles: [], ttl_seconds: ttlSeconds },
+    });
+  }
+
+  async revokePasskeyInvite(id: string): Promise<void> {
+    await this.call('DELETE', `/v1/passkey-invites/${encodeURIComponent(id)}`);
+  }
+
+  redeemPasskeyInvite(token: string, loginChallenge: string) {
+    return this.call<{ challenge_id: string; options: Json; user: { id: string } }>('POST', '/v1/passkey-invites/redeem', {
+      json: { token, login_challenge: loginChallenge },
+    });
+  }
+
+  finishPasskeyRegistration(userId: string, challengeId: string, credential: Json, name: string) {
+    return this.call<{ redirect_to?: string }>('POST', `/v1/users/${encodeURIComponent(userId)}/passkeys/finish`, {
+      json: credential,
+      params: { challenge: challengeId, name },
+    });
+  }
+
+  loginPasskeyBegin(loginChallenge: string) {
+    return this.call<{ challenge_id: string; options: Json }>('POST', '/v1/login/passkey/begin', {
+      json: { login_challenge: loginChallenge },
+    });
+  }
+
+  loginPasskeyFinish(challengeId: string, credential: Json) {
+    return this.call<{ redirect_to: string }>('POST', '/v1/login/passkey/finish', {
+      json: credential,
+      params: { challenge: challengeId },
+    });
+  }
+
+  deleteUser(userId: string) {
+    return this.call('DELETE', `/v1/users/${encodeURIComponent(userId)}`);
+  }
+
   // ── Authorization-code exchange ──────────────────────────────────────────
 
   async exchangeCode(code: string, codeVerifier: string): Promise<{ access_token: string; expires_in?: number; scope?: string }> {
@@ -179,7 +222,20 @@ export class SquawkClient {
   }
 }
 
-// ── Access-token verification (owner only) ─────────────────────────────────
+// ── Access-token verification ──────────────────────────────────────────────
+
+/** A verified Squawk access token for this service: the owner's, or a team owner's (sub "usr:<id>"). */
+export interface AccessClaims {
+  iss: string;
+  sub: string;
+  aud: string;
+  exp: number;
+  iat: number;
+  scope?: string;
+  preferred_username?: string;
+}
+
+export const USER_SUBJECT_PREFIX = 'usr:';
 
 export interface OwnerClaims {
   iss: string;
@@ -237,6 +293,15 @@ export class OwnerTokenVerifier {
 
   /** Claims when the token is a valid, verified OWNER token for this service; null otherwise. Never throws. */
   async verify(token: string): Promise<OwnerClaims | null> {
+    const claims = await this.verifyAccess(token);
+    return claims && claims.sub === OWNER_SUBJECT ? (claims as OwnerClaims) : null;
+  }
+
+  /**
+   * Claims of any valid token Squawk issued for this service: the owner's (sub "owner") or one of
+   * its users' (sub "usr:<id>"). Anything else (a service token, another audience) is null. Never throws.
+   */
+  async verifyAccess(token: string): Promise<AccessClaims | null> {
     try {
       const parts = token.split('.');
       if (parts.length !== 3) return null;
@@ -248,15 +313,16 @@ export class OwnerTokenVerifier {
       const ok = cryptoVerify('sha256', Buffer.from(`${parts[0]}.${parts[1]}`), key, rawToDer(b64urlDecode(parts[2])));
       if (!ok) return null;
 
-      const claims = JSON.parse(b64urlDecode(parts[1]).toString('utf8')) as Partial<OwnerClaims>;
+      const claims = JSON.parse(b64urlDecode(parts[1]).toString('utf8')) as Partial<AccessClaims>;
       const now = Date.now() / 1000;
       if (claims.iss !== this.issuer) return null;
       if (claims.aud !== this.audience) return null;
       if (typeof claims.exp !== 'number' || typeof claims.iat !== 'number') return null;
       if (claims.exp + this.leewaySeconds < now) return null;
       if (claims.iat - this.leewaySeconds > now) return null;
-      if (claims.sub !== OWNER_SUBJECT) return null;
-      return claims as OwnerClaims;
+      if (typeof claims.sub !== 'string') return null;
+      if (claims.sub !== OWNER_SUBJECT && !/^usr:[a-z0-9_]{1,64}$/.test(claims.sub)) return null;
+      return claims as AccessClaims;
     } catch {
       return null;
     }
@@ -271,6 +337,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   service_not_configured: 'This site is not configured in Squawk (missing origins).',
   too_many_attempts: 'Too many attempts. Try again later.',
   not_found: 'This sign-in attempt expired. Start over.',
+  invite_rejected: 'This link has expired or was already used. Ask the commissioner for a new one.',
+  account_disabled: 'This account is switched off. Ask the commissioner.',
 };
 
 export interface MappedError {
