@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { REFUND_DAYS, SUPPORT_PHONE, SUPPORT_TEL } from '../support';
 import { useAuth } from '../context/AuthContext';
 import { Season } from '../types';
 
@@ -103,7 +104,7 @@ export default function StartPage() {
           <button type="submit" className="btn btn-primary btn-full" disabled={!ready || busy}>
             {busy ? 'Opening secure checkout...' : `Continue to payment · ${money(config.price_cents)}`}
           </button>
-          <p className="start-fine">Payment is handled by Stripe. This site never sees your card.{!me && <> Already in a league here? <Link to="/login">Sign in first</Link> so the new league joins your account.</>}</p>
+          <p className="start-fine">Payment is handled by Stripe. This site never sees your card. Changed your mind? Refund yourself in full from your league's Manage page within {REFUND_DAYS} days, before the draft starts. Questions: <a href={`tel:${SUPPORT_TEL}`}>{SUPPORT_PHONE}</a>.{!me && <> Already in a league here? <Link to="/login">Sign in first</Link> so the new league joins your account.</>}</p>
           {error && <div className="form-error">{error}</div>}
         </form>
       )}

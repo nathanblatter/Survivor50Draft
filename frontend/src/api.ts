@@ -1,7 +1,6 @@
 import {
   Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState,
-  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People, Purchases,
-} from './types';
+  Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People, Purchases, RefundStatus } from './types';
 
 const API_BASE = '/api';
 export const TOKEN_KEY = 'fantasydraft_token';
@@ -95,6 +94,9 @@ export const api = {
     complete: (sessionId: string) => post<{ league_path: string; league_name: string; needs_passkey: boolean; link?: string }>('/checkout/complete', { session_id: sessionId }),
   },
   getPurchases: () => request<Purchases>('/purchases'),
+  refundPurchase: (purchaseId: number) => post<{ success: true }>(`/purchases/${purchaseId}/refund`),
+  getRefund: (leagueId: number) => request<RefundStatus>(`/leagues/${leagueId}/refund`),
+  refundLeague: (leagueId: number) => post<{ success: true; amount_cents: number }>(`/leagues/${leagueId}/refund`),
 
   // People (site owner): who has an account and who may run leagues
   getPeople: () => request<People>('/people'),

@@ -235,6 +235,9 @@ export async function initDB() {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         paid_at TIMESTAMPTZ
       );
+      -- Refunds: status 'refunded', with Stripe's refund id. The league is deleted when refunded.
+      ALTER TABLE purchases ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
+      ALTER TABLE purchases ADD COLUMN IF NOT EXISTS stripe_refund_id TEXT;
       -- Per-team sign-ins lasted one afternoon (2026-12-17) and were never used; people replaced them.
       DROP TABLE IF EXISTS team_logins;
       ALTER TABLE draft_state ADD COLUMN IF NOT EXISTS pick_deadline TIMESTAMPTZ;

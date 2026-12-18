@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Featured, Season } from '../types';
 import { money } from './StartPage';
+import { REFUND_DAYS, SUPPORT_PHONE, SUPPORT_TEL } from '../support';
 
 /** A made-up league, so a visitor sees what a week looks like before buying. */
 const SAMPLE = [
@@ -34,6 +35,8 @@ const FAQ = [
   { q: 'What do my friends need?', a: 'A phone or computer with a browser. They tap the link you send, save a passkey with Face ID or a fingerprint, and they are in.' },
   { q: 'The season already started. Is it too late?', a: 'No. Points are counted for the whole season, so a late draft still works. Most leagues draft before the premiere so nobody knows who goes home first.' },
   { q: 'Can two of us run the league?', a: 'Yes. The person who starts it can make anyone in the league a co-commissioner.' },
+  { q: 'What if I change my mind?', a: `Refund yourself in full from your league's Manage page any time in the first ${REFUND_DAYS} days, as long as the draft has not started. After that, call or text ${SUPPORT_PHONE}.` },
+  { q: 'Who do I contact with a problem?', a: `Call or text ${SUPPORT_PHONE}. A real person answers.` },
 ];
 
 /** The front door: what this is, how it works, and a way to start a league. */
@@ -175,7 +178,7 @@ export default function LandingPage() {
       {featured && (
         <p className="lp-peek">Want to look around first? <Link to={`/${featured.show_slug}/${featured.season_number}`}>Browse {featured.show_name} {featured.season_number} &rarr;</Link></p>
       )}
-      <p className="lp-disclaimer">An unofficial, fan-made game. Not affiliated with or endorsed by the networks or producers of Survivor or The Traitors.</p>
+      <p className="lp-disclaimer">Questions? Call or text <a href={`tel:${SUPPORT_TEL}`}>{SUPPORT_PHONE}</a>. An unofficial, fan-made game. Not affiliated with or endorsed by the networks or producers of Survivor or The Traitors.</p>
     </div>
   );
 }

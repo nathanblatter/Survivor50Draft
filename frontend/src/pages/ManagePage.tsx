@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { DraftState, Team } from '../types';
+import { DraftState, RefundStatus, Team } from '../types';
+import { SUPPORT_PHONE, SUPPORT_TEL } from '../support';
+import { money } from './StartPage';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -21,13 +23,33 @@ export default function ManagePage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [tick, setTick] = useState(0);
+  const [refund, setRefund] = useState<RefundStatus | null>(null);
+  const [refunding, setRefunding] = useState(false);
   const leagueId = league?.id;
   const mine = runsLeague(leagueId);
   useEffect(() => {
     if (!leagueId || !mine) return;
     api.getLeagueTeams(leagueId).then(setTeams).catch(() => undefined);
     api.getLeagueDraftState(leagueId).then(setDraft).catch(() => undefined);
+    api.getRefund(leagueId).then(setRefund).catch(() => undefined);
   }, [leagueId, mine, tick]);
+
+  const doRefund = async () => {
+    if (!leagueId || !refund?.amount_cents) return;
+    if (!window.confirm(`Refund ${money(refund.amount_cents)} to your card and delete "${league?.name}" with all its teams? This cannot be undone.`)) return;
+    setRefunding(true);
+    try {
+      await api.refundLeague(leagueId);
+      window.alert(`Refunded ${money(refund.amount_cents)}. It reaches your card in 5 to 10 business days. The league has been deleted.`);
+      refreshMe();
+      navigate(isAdmin ? '/admin' : '/me');
+    } catch (err: any) {
+      flash(err.message, 'error');
+      setTick(t => t + 1);
+    } finally {
+      setRefunding(false);
+    }
+  };
 
   if (!league || loading) return <div className="loading">Loading...</div>;
   if (!runsLeague(league.id)) {
@@ -82,6 +104,24 @@ export default function ManagePage() {
           onChanged={() => { refresh(); setTick(t => t + 1); }}
           onDeleted={() => { refreshMe(); navigate(isAdmin ? '/admin' : '/me'); }}
         />
+        {refund?.paid && (
+          <div className="scoring-form">
+            <h3>Refund</h3>
+            {refund.eligible ? (
+              <>
+                <p className="summary-desc">
+                  Changed your mind? Get your {money(refund.amount_cents ?? 0)} back in full and delete this league. Available
+                  until {new Date(refund.deadline!).toLocaleDateString()} or until the draft starts, whichever comes first.
+                </p>
+                <button className="btn btn-danger btn-small" onClick={doRefund} disabled={refunding}>
+                  {refunding ? 'Refunding...' : `Refund ${money(refund.amount_cents ?? 0)} and delete league`}
+                </button>
+              </>
+            ) : (
+              <p className="summary-desc">{refund.reason} Need help? Call or text <a href={`tel:${SUPPORT_TEL}`}>{SUPPORT_PHONE}</a>.</p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

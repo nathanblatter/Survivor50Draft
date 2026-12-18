@@ -158,12 +158,18 @@ export default function LeagueTab() {
               <div className="login-who">
                 <strong>{p.league_name}</strong>
                 <span className={`login-status ${p.status === 'fulfilled' ? 'ok' : ''}`}>
-                  {p.buyer_name}{p.email ? ` · ${p.email}` : ''} · {p.show_name} {p.season_number} · {p.status === 'fulfilled' ? `paid $${(p.amount_cents / 100).toFixed(2)}${p.signed_in ? '' : ', has not set up sign-in yet'}` : 'did not finish paying'}
+                  {p.buyer_name}{p.email ? ` · ${p.email}` : ''} · {p.show_name} {p.season_number} · {p.status === 'fulfilled' ? `paid $${(p.amount_cents / 100).toFixed(2)}${p.signed_in ? '' : ', has not set up sign-in yet'}` : p.status === 'refunded' ? `refunded $${(p.amount_cents / 100).toFixed(2)}, league deleted` : 'did not finish paying'}
                 </span>
               </div>
               <span className="text-muted">{new Date(p.paid_at ?? p.created_at).toLocaleDateString()}</span>
               <div className="login-actions">
                 {p.invite_code && <a className="btn btn-secondary btn-small" href={`/${p.show_slug}/${p.season_number}/leagues/${p.invite_code}/manage`}>Open</a>}
+                {p.status === 'fulfilled' && (
+                  <button className="btn btn-danger btn-small" onClick={async () => {
+                    if (!window.confirm(`Refund ${p.buyer_name} $${(p.amount_cents / 100).toFixed(2)} in full and delete "${p.league_name}"?`)) return;
+                    try { await api.refundPurchase(p.id); setSales(await api.getPurchases()); } catch (err: any) { window.alert(err.message); }
+                  }}>Refund</button>
+                )}
               </div>
             </div>
           ))}

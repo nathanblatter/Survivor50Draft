@@ -1,6 +1,6 @@
 /**
  * The little of Stripe this app needs: one Checkout Session per league purchase, read back to
- * confirm payment, and webhook signature checks. Plain fetch against the REST API, no SDK.
+ * confirm payment, a refund when a buyer backs out, and webhook signature checks. Plain fetch against the REST API, no SDK.
  *
  * Off unless STRIPE_SECRET_KEY is set. STRIPE_WEBHOOK_SECRET is optional: without it the
  * purchase is still confirmed when the buyer returns from Checkout (the session is read back
@@ -24,6 +24,7 @@ export interface CheckoutSession {
   url: string | null;
   payment_status: 'paid' | 'unpaid' | 'no_payment_required';
   amount_total: number | null;
+  payment_intent?: string | null;
   customer_details?: { email?: string | null } | null;
   metadata?: Record<string, string>;
 }
@@ -32,10 +33,14 @@ export class StripeError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function stripe<T>(method: 'GET' | 'POST', path: string, form?: Record<string, string>): Promise<T> {
+async function stripe<T>(method: 'GET' | 'POST', path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${KEY}`, ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    headers: {
+      Authorization: `Bearer ${KEY}`,
+      ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
     body: form ? new URLSearchParams(form).toString() : undefined,
     signal: AbortSignal.timeout(15_000),
   });
@@ -57,6 +62,19 @@ export function createCheckoutSession(opts: { purchaseId: number; productName: s
     'line_items[0][price_data][product_data][name]': opts.productName,
     'line_items[0][price_data][product_data][description]': opts.description,
   });
+}
+
+export interface Refund { id: string; status: string; amount: number }
+
+/**
+ * Refund a purchase in full. The idempotency key is per purchase, so a retry after a crash
+ * between Stripe and our database gets the same refund back instead of a second one.
+ */
+export function refundPayment(paymentIntent: string, purchaseId: number): Promise<Refund> {
+  return stripe<Refund>('POST', '/v1/refunds', {
+    payment_intent: paymentIntent,
+    'metadata[purchase_id]': String(purchaseId),
+  }, `refund-purchase-${purchaseId}`);
 }
 
 export function retrieveCheckoutSession(id: string): Promise<CheckoutSession> {

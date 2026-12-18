@@ -393,16 +393,26 @@ export interface Purchase {
   buyer_name: string;
   league_name: string;
   amount_cents: number;
-  status: 'pending' | 'fulfilled';
+  status: 'pending' | 'fulfilled' | 'refunded';
   email: string | null;
   created_at: string;
   paid_at: string | null;
+  refunded_at: string | null;
   invite_code: string | null;
   season_number: number;
   show_name: string;
   show_slug: string;
   /** The buyer has created their passkey. */
   signed_in: boolean | null;
+}
+
+/** Whether a league was bought and whether its buyer can still refund it themselves. */
+export interface RefundStatus {
+  paid: boolean;
+  eligible: boolean;
+  reason?: string;
+  amount_cents?: number;
+  deadline?: string;
 }
 
 export interface Purchases {
