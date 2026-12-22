@@ -4,6 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import dotenv from 'dotenv';
 import { initDB } from './db';
+import { healthHandler } from './lib/health';
 import authRouter from './routes/auth';
 import playersRouter from './routes/players';
 import teamsRouter from './routes/teams';
@@ -133,8 +134,10 @@ app.use('/api', summaryRouter);   // /leagues/:id/summary/*, /leagues/:id/recaps
 app.use('/api', tribesRouter);    // /seasons/:id/tribes, /tribes/:id
 app.use('/api', gamestateRouter); // /seasons/:id/gamestate/*
 
-app.get('/health', (_req, res) => res.json({ status: 'ok' }));
-app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+// 200 only while Postgres answers; 503 otherwise. Read by the compose healthcheck
+// (which gates deploys) and by natebot's uptime monitor at /health.
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve static frontend in production
