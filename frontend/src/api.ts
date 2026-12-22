@@ -1,5 +1,5 @@
 import {
-  Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState,
+  Show, Season, League, Player, Team, TeamDetail, ScoringRule, ScoringEvent, EventInput, DraftState, DraftRoom,
   Tribe, Idol, Advantage, Alliance, Featured, HallOfFameEntry, SeasonRecap, Extraction, Me, LeagueLogins, TeamInvite, People, Purchases, RefundStatus } from './types';
 
 const API_BASE = '/api';
@@ -153,6 +153,8 @@ export const api = {
   deleteTeam: (id: number) => del(`/teams/${id}`),
 
   // Draft
+  getDraftRoom: (leagueId: number, since: string | null) =>
+    request<DraftRoom>(`/leagues/${leagueId}/draft/room${since ? `?since=${encodeURIComponent(since)}` : ''}`),
   getLeagueDraftState: (leagueId: number) => request<DraftState>(`/leagues/${leagueId}/draft/state`),
   startLeagueDraft: (leagueId: number) => post<DraftState>(`/leagues/${leagueId}/draft/start`),
   pauseLeagueDraft: (leagueId: number) => post<DraftState>(`/leagues/${leagueId}/draft/pause`),

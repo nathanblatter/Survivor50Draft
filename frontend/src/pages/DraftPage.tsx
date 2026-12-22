@@ -9,6 +9,9 @@ import { getInitials } from '../components/PlayerCard';
 
 type Sort = 'tribe' | 'name' | 'seasons';
 
+/** How often an open, visible draft room asks the server whether anything changed. */
+const POLL_MS = 4000;
+
 /**
  * The draft room. League members pick their own team once, then tap cast members to draft.
  * The server enforces snake order when the commissioner has started the draft.
@@ -40,28 +43,56 @@ export default function DraftPage() {
   const [now, setNow] = useState(Date.now());
   const lastPickCount = useRef<number | null>(null);
 
+  // One request per poll. It carries the version this page already shows, and the server answers
+  // "unchanged" (one cheap query) unless a pick, an undo, a team or the draft's settings moved.
+  const version = useRef<string | null>(null);
+  const requested = useRef(0);
+  const applied = useRef(0);
   const loadData = useCallback(async () => {
-    if (!season || !leagueId) return;
+    if (!leagueId) return;
+    const mine = ++requested.current;
     try {
-      const [p, t, s] = await Promise.all([
-        api.getSeasonPlayers(season.id, leagueId),
-        api.getLeagueTeams(leagueId),
-        api.getLeagueDraftState(leagueId),
-      ]);
-      setPlayers(p);
-      setTeams(t);
-      setState(s);
+      const room = await api.getDraftRoom(leagueId, version.current);
+      // A slow answer must not overwrite a newer one that already landed.
+      if (room.unchanged || mine < applied.current) return;
+      applied.current = mine;
+      version.current = room.version;
+      setPlayers(room.players);
+      setTeams(room.teams);
+      setState(room.state);
     } catch (err) {
       console.error(err);
     }
-  }, [season, leagueId]);
+  }, [leagueId]);
+
+  // Another league: start from nothing, and drop any answer still on its way for the old one.
+  useEffect(() => {
+    version.current = null;
+    applied.current = requested.current + 1;
+  }, [leagueId]);
+
+  // Poll while the draft can still change and someone can see the page. A hidden tab asks for
+  // nothing and catches up the moment it is shown again; a finished draft is checked once on
+  // load and whenever the tab is shown, not on a timer.
+  const finished = Boolean(state?.is_complete);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const sync = () => {
+      clearInterval(timer);
+      timer = undefined;
+      if (document.hidden) return;
+      loadData();
+      if (!finished) timer = setInterval(loadData, POLL_MS);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', sync); };
+  }, [loadData, finished]);
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 4000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(interval); clearInterval(tick); };
-  }, [loadData]);
+    return () => clearInterval(tick);
+  }, []);
 
   // Signed in with a passkey for a team in this league: that is who you are here, no picking.
   const signedInTeam = myTeamIn(leagueId)?.id ?? 0;

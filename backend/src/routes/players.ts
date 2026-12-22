@@ -20,34 +20,41 @@ const PLAYER_SELECT = `
   FROM players p
 `;
 
+/**
+ * A season's cast. With a league, each player also carries the team that drafted them there.
+ * `mood` adds that team's weekly emoji (three more queries); the draft room does not show it.
+ */
+export async function listSeasonPlayers(seasonId: number | string, leagueId: number | null, opts: { mood?: boolean } = {}) {
+  const result = await pool.query(
+    `${PLAYER_SELECT}
+     WHERE p.season_id = $1
+     ORDER BY p.tribe, p.name`,
+    [seasonId]
+  );
+  let rows = result.rows.map((r: any) => ({ ...r, team_id: null }));
+  if (leagueId) {
+    const tp = await pool.query(
+      `SELECT tp.player_id, tp.team_id, tp.pick_number, t.name as team_name, t.owner_name as team_owner FROM team_players tp
+       JOIN teams t ON t.id = tp.team_id WHERE t.league_id = $1`,
+      [leagueId]
+    );
+    const byPlayer = new Map<number, any>(tp.rows.map((r: any) => [r.player_id, r]));
+    const weeks = opts.mood === false ? null : await teamWeeks(leagueId);
+    rows = rows.map((r: any) => {
+      const pick = byPlayer.get(r.id);
+      const week = pick ? weeks?.get(pick.team_id) : null;
+      return { ...r, team_id: pick?.team_id ?? null, pick_number: pick?.pick_number ?? null, team_name: pick?.team_name ?? null, team_owner: pick?.team_owner ?? null, team_emoji: week?.emoji ?? null, team_mood: week?.label ?? null };
+    });
+  }
+  return rows;
+}
+
 // ── GET /api/seasons/:seasonId/players ──
 // Optional ?league_id= adds team_id / team_name / team_owner / pick_number for that league's draft.
 router.get('/seasons/:seasonId/players', async (req: Request, res: Response) => {
   try {
-    const { seasonId } = req.params;
     const leagueId = req.query.league_id ? parseInt(String(req.query.league_id)) : null;
-    const result = await pool.query(
-      `${PLAYER_SELECT}
-       WHERE p.season_id = $1
-       ORDER BY p.tribe, p.name`,
-      [seasonId]
-    );
-    let rows = result.rows.map((r: any) => ({ ...r, team_id: null }));
-    if (leagueId) {
-      const tp = await pool.query(
-        `SELECT tp.player_id, tp.team_id, tp.pick_number, t.name as team_name, t.owner_name as team_owner FROM team_players tp
-         JOIN teams t ON t.id = tp.team_id WHERE t.league_id = $1`,
-        [leagueId]
-      );
-      const byPlayer = new Map<number, any>(tp.rows.map((r: any) => [r.player_id, r]));
-      const weeks = await teamWeeks(leagueId);
-      rows = rows.map((r: any) => {
-        const pick = byPlayer.get(r.id);
-        const week = pick ? weeks.get(pick.team_id) : null;
-        return { ...r, team_id: pick?.team_id ?? null, pick_number: pick?.pick_number ?? null, team_name: pick?.team_name ?? null, team_owner: pick?.team_owner ?? null, team_emoji: week?.emoji ?? null, team_mood: week?.label ?? null };
-      });
-    }
-    res.json(rows);
+    res.json(await listSeasonPlayers(req.params.seasonId as string, leagueId));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch players' });
