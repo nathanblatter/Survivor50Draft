@@ -10,6 +10,14 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/survivor50',
 });
 
+// When Postgres goes away, each idle connection reports the loss on the pool. With no
+// listener Node treats that as an uncaught error and the process exits, so the app would
+// crash instead of answering /health with a 503 and reconnecting once the database is back.
+// The pool has already dropped the connection; log the message only (no connection details).
+pool.on('error', (err) => {
+  console.error('db pool: lost an idle connection:', err.message);
+});
+
 export default pool;
 
 export async function initDB() {
