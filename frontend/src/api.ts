@@ -104,7 +104,6 @@ export const api = {
   updatePerson: (id: number, data: { name?: string; can_commission?: boolean }) => patch<{ success: boolean }>(`/people/${id}`, data),
   invitePerson: (id: number, send: boolean) => post<TeamInvite>(`/people/${id}/invite`, { send }),
   resetPersonLogin: (id: number) => del(`/people/${id}/login`),
-  removePerson: (id: number) => del(`/people/${id}`),
 
   // Landing / archive
   getFeatured: (show?: string) => request<Featured | null>(`/featured${show ? `?show=${show}` : ''}`),
@@ -114,13 +113,9 @@ export const api = {
   // Shows
   getShows: () => request<Show[]>('/shows'),
   getShow: (slug: string) => request<Show>(`/shows/${slug}`),
-  createShow: (data: { name: string; slug: string; description?: string }) => post<Show>('/shows', data),
-  updateShow: (slug: string, data: { name?: string; description?: string }) => patch<Show>(`/shows/${slug}`, data),
-  deleteShow: (slug: string) => del(`/shows/${slug}`),
 
   // Seasons
   getSeasons: (showSlug: string) => request<Season[]>(`/shows/${showSlug}/seasons`),
-  getSeason: (seasonId: number) => request<Season>(`/seasons/${seasonId}`),
   getSeasonBySlug: (showSlug: string, seasonNum: number) => request<Season>(`/shows/${showSlug}/seasons/${seasonNum}`),
   createSeason: (showSlug: string, data: { season_number: number; name?: string; cast_count?: number; premiere_date?: string }) =>
     post<Season>(`/shows/${showSlug}/seasons`, data),
@@ -130,7 +125,6 @@ export const api = {
 
   // Leagues
   getLeagues: (seasonId: number) => request<League[]>(`/seasons/${seasonId}/leagues`),
-  getLeague: (leagueId: number) => request<League>(`/leagues/${leagueId}`),
   getLeagueByInviteCode: (inviteCode: string) => request<League>(`/leagues/join/${inviteCode}`),
   createLeague: (seasonId: number, data: { name: string; invite_code?: string }) => post<League>(`/seasons/${seasonId}/leagues`, data),
   updateLeague: (leagueId: number, data: { name?: string; commissioner_id?: number | null }) => patch<League>(`/leagues/${leagueId}`, data),
@@ -139,7 +133,6 @@ export const api = {
   // Players
   getSeasonPlayers: (seasonId: number, leagueId?: number) =>
     request<Player[]>(`/seasons/${seasonId}/players${leagueId ? `?league_id=${leagueId}` : ''}`),
-  getPlayer: (id: number) => request<Player & { events: ScoringEvent[] }>(`/players/${id}`),
   createPlayer: (seasonId: number, data: Partial<Player> & { name: string; tribe: string }) => post<Player>(`/seasons/${seasonId}/players`, data),
   bulkImportPlayers: (seasonId: number, players: Partial<Player>[]) => post<Player[]>(`/seasons/${seasonId}/players/bulk`, { players }),
   updatePlayer: (id: number, data: Partial<Player>) => patch<Player>(`/players/${id}`, data),
