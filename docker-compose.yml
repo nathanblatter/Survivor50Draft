@@ -32,7 +32,8 @@ services:
     depends_on:
       - app
 
-  # One-off season seeder: docker compose run --rm seed   (edit the slug to seed another season)
+  # One-off season seeder: docker compose run --rm seed <season-slug>   (e.g. traitors-5; a file in
+  # backend/src/seasons/). Non-destructive. Without a slug it prints the usage and exits.
   seed:
     build: .
     profiles: ["tools"]
@@ -40,7 +41,7 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/survivor50
-    command: ["node", "backend/dist/seed.js", "survivor-51"]
+    entrypoint: ["node", "backend/dist/seed.js"]
 
 networks:
   flightdeck:

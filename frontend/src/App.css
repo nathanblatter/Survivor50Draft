@@ -1105,23 +1105,6 @@ a.player-team:hover, a.player-team:focus-visible {
   border-radius: var(--radius);
   font-size: 0.9rem;
 }
-.form-message {
-  padding: 0.75rem;
-  border-radius: var(--radius);
-  font-size: 0.9rem;
-  margin-top: 0.5rem;
-  text-align: center;
-}
-.form-message.success {
-  background: rgba(76, 175, 80, 0.15);
-  border: 1px solid rgba(76, 175, 80, 0.3);
-  color: var(--positive);
-}
-.form-message.error {
-  background: rgba(232, 52, 78, 0.15);
-  border: 1px solid rgba(232, 52, 78, 0.3);
-  color: var(--negative);
-}
 .form-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -1201,31 +1184,13 @@ a.player-team:hover, a.player-team:focus-visible {
   text-transform: uppercase;
   color: var(--text-muted);
 }
-.admin-header-rule {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-.admin-header-rule::before,
-.admin-header-rule::after {
-  content: '';
-  width: 80px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border-light));
-}
-.admin-header-rule::after {
-  background: linear-gradient(270deg, transparent, var(--border-light));
-}
-.admin-header-rule span { color: var(--fire-orange); font-size: 0.85rem; }
 
 .admin-tab-content {
   max-width: 960px;
 }
 
 /* Cards */
-.scoring-form, .team-form, .draft-form {
+.scoring-form, .team-form {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-left: 3px solid var(--fire-orange);
@@ -1235,7 +1200,7 @@ a.player-team:hover, a.player-team:focus-visible {
   position: relative;
   overflow: hidden;
 }
-.scoring-form::after, .team-form::after, .draft-form::after {
+.scoring-form::after, .team-form::after {
   content: '';
   position: absolute;
   top: 0; right: 0;
@@ -1243,7 +1208,7 @@ a.player-team:hover, a.player-team:focus-visible {
   background: radial-gradient(ellipse at top right, rgba(255,107,53,0.04) 0%, transparent 60%);
   pointer-events: none;
 }
-.scoring-form h3, .team-form h3, .draft-form h3 {
+.scoring-form h3, .team-form h3 {
   font-family: var(--font-display);
   font-size: 1.1rem;
   color: var(--text-primary);
@@ -1254,7 +1219,7 @@ a.player-team:hover, a.player-team:focus-visible {
   align-items: center;
   gap: 0.6rem;
 }
-.scoring-form h3::before, .team-form h3::before, .draft-form h3::before {
+.scoring-form h3::before, .team-form h3::before {
   content: '';
   display: inline-block;
   width: 3px;
@@ -1262,16 +1227,6 @@ a.player-team:hover, a.player-team:focus-visible {
   background: linear-gradient(180deg, var(--gold), var(--fire-orange));
   border-radius: 2px;
   flex-shrink: 0;
-}
-.bulk-player-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 0.5rem;
-  max-height: 400px;
-  overflow-y: auto;
-  padding: 0.5rem;
-  background: var(--bg-input);
-  border-radius: var(--radius);
 }
 /* Challenge tab */
 .challenge-type-grid {
@@ -1467,84 +1422,6 @@ a.player-team:hover, a.player-team:focus-visible {
   color: var(--text-secondary);
   letter-spacing: 1px;
   margin-bottom: 0.75rem;
-}
-
-/* Draft page */
-.draft-status {
-  margin-bottom: 1.5rem;
-}
-.draft-counts {
-  display: flex;
-  gap: 2rem;
-  justify-content: center;
-}
-.draft-count-item {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  color: var(--text-secondary);
-  letter-spacing: 1px;
-}
-.draft-count-item strong {
-  color: var(--gold);
-  font-size: 1.4rem;
-  margin-right: 0.25rem;
-}
-.available-players-section h3, .draft-rosters h3 {
-  font-family: var(--font-display);
-  font-size: 1.2rem;
-  color: var(--text-secondary);
-  margin-bottom: 0.75rem;
-}
-.draft-player-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 0.5rem;
-  margin-bottom: 2rem;
-}
-.rosters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-.roster-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 1rem;
-}
-.roster-card h4 {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  color: var(--gold);
-  margin-bottom: 0.5rem;
-}
-.roster-owner {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  font-weight: normal;
-}
-.empty-roster {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  font-style: italic;
-}
-.roster-list {
-  list-style: none;
-}
-.roster-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.9rem;
-}
-.roster-item:last-child { border-bottom: none; }
-.draft-actions {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
 }
 
 /* ============================================================
@@ -1745,11 +1622,6 @@ a.player-team:hover, a.player-team:focus-visible {
   gap: 0.5rem;
 }
 
-/* Draft cast grid — slightly smaller cards for drafting */
-.draft-cast-grid {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-}
-
 /* Draft board */
 .draft-board {
   display: grid;
@@ -1877,14 +1749,6 @@ a.player-team:hover, a.player-team:focus-visible {
   padding: 0.6rem 1.5rem;
 }
 
-/* Eliminate tab */
-.eliminate-section { margin-bottom: 1rem; }
-.eliminate-hint {
-  color: var(--text-muted);
-  font-size: 0.9rem;
-  margin-bottom: 1rem;
-}
-
 /* Elimination Modal */
 .modal-overlay {
   position: fixed;
@@ -1914,11 +1778,6 @@ a.player-team:hover, a.player-team:focus-visible {
   font-size: 1.5rem;
   margin: 0 0 0.25rem;
 }
-.modal-subtitle {
-  color: var(--text-muted);
-  font-size: 0.9rem;
-  margin: 0 0 1.5rem;
-}
 .modal-content .form-group {
   margin-bottom: 1.25rem;
 }
@@ -1931,48 +1790,6 @@ a.player-team:hover, a.player-team:focus-visible {
 .modal-content .placement-preview.negative {
   color: var(--negative);
 }
-.eliminate-summary {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 0.75rem 1rem;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  margin-bottom: 1.5rem;
-  color: var(--text-secondary);
-}
-.eliminate-summary strong {
-  color: var(--text-primary);
-}
-.additional-vote-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.4rem 0.6rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  margin-bottom: 0.4rem;
-  font-size: 0.85rem;
-}
-.btn-remove-vote {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0 0.25rem;
-  font-size: 0.85rem;
-  line-height: 1;
-}
-.btn-remove-vote:hover { color: var(--danger); }
-.additional-vote-add {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-top: 0.5rem;
-}
-.additional-vote-add .form-input { flex: 1; }
-.vote-count-input { max-width: 90px !important; flex: 0 0 auto !important; }
 .modal-actions {
   display: flex;
   gap: 0.75rem;
@@ -2106,13 +1923,6 @@ a.player-team:hover, a.player-team:focus-visible {
   gap: 0.5rem;
   margin-bottom: 1.5rem;
 }
-.tribes-view h3, .tribes-swap h3, .tribes-merge h3 {
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  color: var(--gold);
-  letter-spacing: 1px;
-  margin-bottom: 1rem;
-}
 .tribes-list {
   display: flex;
   flex-direction: column;
@@ -2160,18 +1970,6 @@ a.player-team:hover, a.player-team:focus-visible {
 }
 
 /* Swap tab */
-.swap-new-tribe {
-  margin-bottom: 1.25rem;
-}
-.swap-new-tribe label {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  display: block;
-  margin-bottom: 0.35rem;
-}
 .color-picker {
   width: 44px;
   height: 38px;
@@ -2211,18 +2009,6 @@ a.player-team:hover, a.player-team:focus-visible {
   opacity: 1;
 }
 
-.swap-assignments {
-  margin-bottom: 1.25rem;
-}
-.swap-assignments label {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  display: block;
-  margin-bottom: 0.5rem;
-}
 .swap-player-list {
   display: flex;
   flex-direction: column;
@@ -2263,18 +2049,6 @@ a.player-team:hover, a.player-team:focus-visible {
   width: 160px;
   font-size: 0.85rem;
   padding: 0.4rem 0.5rem;
-}
-.swap-preview {
-  background: rgba(212, 168, 67, 0.1);
-  border: 1px solid rgba(212, 168, 67, 0.2);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-  margin-bottom: 1rem;
-}
-.swap-preview strong {
-  color: var(--text-primary);
 }
 
 /* ============================================================
@@ -2501,17 +2275,6 @@ a.player-team:hover, a.player-team:focus-visible {
   object-fit: cover;
   object-position: center 20%;
 }
-.gs-advantage-initials {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, var(--fire-orange), #c44a1a);
-  font-size: 1rem;
-  font-weight: 700;
-  color: #fff;
-}
 .gs-advantage-info { flex: 1; }
 .gs-advantage-type {
   font-family: var(--font-display);
@@ -2714,63 +2477,6 @@ a.player-team:hover, a.player-team:focus-visible {
   white-space: nowrap;
 }
 
-/* ── Alliance Web ── */
-.gs-web-section { margin-top: 1.5rem; }
-.gs-web {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  justify-content: center;
-  padding: 1.5rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.gs-web-node {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-.gs-web-player {
-  padding: 0.4rem 1rem;
-  border: 2px solid;
-  border-radius: 100px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  background: var(--bg-primary);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.gs-web-photo {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: center 20%;
-}
-.gs-web-connections {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  justify-content: center;
-}
-.gs-web-tag {
-  font-size: 0.65rem;
-  padding: 0.15rem 0.5rem;
-  border-radius: 100px;
-  background: rgba(212, 168, 67, 0.15);
-  color: var(--gold);
-  border: 1px solid rgba(212, 168, 67, 0.25);
-}
-.gs-web-empty {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 1rem;
-  font-size: 0.9rem;
-}
-
 /* ============================================================
    RESPONSIVE
    ============================================================ */
@@ -2833,8 +2539,7 @@ a.player-team:hover, a.player-team:focus-visible {
   .cmd-label { font-size: 0.6rem; }
   .admin-title { font-size: 2.2rem; letter-spacing: 4px; }
   .admin-tab-content { max-width: 100%; }
-  .scoring-form, .team-form, .draft-form { padding: 1.25rem; }
-  .draft-pick-bar { flex-direction: column; }
+  .scoring-form, .team-form { padding: 1.25rem; }
   .draft-board { grid-template-columns: 1fr; }
 }
 
@@ -2855,7 +2560,6 @@ a.player-team:hover, a.player-team:focus-visible {
 }
 .breadcrumb-link:hover { text-decoration: underline; }
 
-.shows-grid,
 .seasons-grid,
 .leagues-grid {
   display: grid;
@@ -2864,7 +2568,6 @@ a.player-team:hover, a.player-team:focus-visible {
   margin-top: 1rem;
 }
 
-.show-card,
 .season-card,
 .league-card {
   display: block;
@@ -2876,22 +2579,18 @@ a.player-team:hover, a.player-team:focus-visible {
   color: inherit;
   transition: transform 0.15s, border-color 0.15s;
 }
-.show-card:hover,
 .season-card:hover,
 .league-card:hover {
   transform: translateY(-2px);
   border-color: var(--gold, #D4A843);
 }
 
-.show-card-name,
 .league-card-name {
   font-size: 1.3rem;
   font-weight: 700;
   margin-bottom: 0.5rem;
   color: #fff;
 }
-.show-card-desc { color: #aaa; font-size: 0.9rem; margin-bottom: 0.75rem; }
-.show-card-count { color: var(--gold, #D4A843); font-size: 0.85rem; }
 
 .season-card-number {
   font-size: 1.1rem;
@@ -3039,17 +2738,6 @@ a.player-team:hover, a.player-team:focus-visible {
 .preseason-body { flex: 1; min-width: 220px; }
 .preseason-body h3 { font-family: var(--font-display); color: var(--text-primary); letter-spacing: 1px; font-size: 1.3rem; }
 .preseason-body p { color: var(--text-secondary); font-size: 0.95rem; }
-.hof-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
-.hof-card {
-  background: var(--bg-card); border: 1px solid rgba(212,168,67,0.3); border-radius: var(--radius-lg);
-  padding: 1.25rem; text-align: center; transition: transform 0.2s, border-color 0.2s; color: var(--text-primary);
-}
-.hof-card:hover { transform: translateY(-3px); border-color: var(--gold); color: var(--text-primary); }
-.hof-card-season { font-family: var(--font-display); letter-spacing: 2px; color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; }
-.hof-card-crown { font-size: 2rem; margin: 0.4rem 0; }
-.hof-card-team { font-family: var(--font-display); font-size: 1.5rem; color: var(--gold); line-height: 1.1; }
-.hof-card-owner { color: var(--text-secondary); font-size: 0.9rem; }
-.hof-card-score { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.35rem; }
 .hof-list { display: flex; flex-direction: column; gap: 0.75rem; }
 .hof-row {
   display: grid; grid-template-columns: 1.2fr 1.4fr auto auto; gap: 1.25rem; align-items: center;
@@ -3230,21 +2918,6 @@ a.player-team:hover, a.player-team:focus-visible {
 .cast-thumb { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: top; display: block; }
 .cast-thumb.placeholder { background: var(--bg-input); border: 1px dashed var(--border-light); }
 
-.ep-banner {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-  background: linear-gradient(135deg, rgba(255,107,53,0.14), rgba(212,168,67,0.08));
-  border: 1px solid rgba(255,107,53,0.4); border-radius: var(--radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem;
-}
-.ep-banner-title { font-family: var(--font-display); font-size: 2rem; color: var(--gold); line-height: 1; letter-spacing: 2px; }
-.ep-banner-sub { color: var(--text-secondary); font-size: 0.85rem; }
-.ep-section-head {
-  width: 100%; display: flex; align-items: center; gap: 0.75rem; text-align: left; cursor: pointer;
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  padding: 0.85rem 1.1rem; margin-bottom: 0.6rem; color: var(--text-primary); transition: border-color 0.15s;
-}
-.ep-section-head:hover, .ep-section-head.open { border-color: var(--gold); }
-.ep-section-title { font-family: var(--font-display); font-size: 1.1rem; letter-spacing: 1px; }
-.ep-section-sub { color: var(--text-muted); font-size: 0.8rem; flex: 1; }
 .ep-section-chev { color: var(--gold); }
 .episode-tab .scoring-form { margin-top: -0.2rem; margin-bottom: 1rem; }
 .extraction-result { margin-top: 1rem; }
