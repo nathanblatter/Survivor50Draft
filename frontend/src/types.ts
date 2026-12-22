@@ -175,6 +175,14 @@ export interface DraftState {
   order: number[];
 }
 
+/**
+ * What the draft page polls: everything the room shows, or `unchanged` when nothing has moved
+ * since the version the page already holds.
+ */
+export type DraftRoom =
+  | { version: string; unchanged: true }
+  | { version: string; unchanged: false; state: DraftState; players: Player[]; teams: Team[] };
+
 export interface Idol {
   id: number;
   player_id: number;

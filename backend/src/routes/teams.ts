@@ -5,8 +5,11 @@ import { teamWeeks } from '../lib/teamMood';
 
 const router = Router();
 
-/** Teams in a league with rosters and total scores, sorted by score. */
-export async function getTeamsWithScores(leagueId: number) {
+/**
+ * Teams in a league with rosters and total scores, sorted by score.
+ * `mood` adds each team's weekly emoji (three more queries); the draft room does not show it.
+ */
+export async function getTeamsWithScores(leagueId: number, opts: { mood?: boolean } = {}) {
   // claimed: the owner has signed in with a passkey, so only they (or the commissioner) pick for it.
   const teamsResult = await pool.query(
     `SELECT t.*, EXISTS (SELECT 1 FROM people p WHERE p.id = t.person_id AND p.claimed_at IS NOT NULL) AS claimed
@@ -28,12 +31,12 @@ export async function getTeamsWithScores(leagueId: number) {
     if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, []);
     byTeam.get(p.team_id)!.push(p);
   }
-  const weeks = await teamWeeks(leagueId);
+  const weeks = opts.mood === false ? null : await teamWeeks(leagueId);
 
   const teams = teamsResult.rows.map((team: any) => {
     const players = byTeam.get(team.id) || [];
     const total_score = players.reduce((sum: number, p: any) => sum + (p.total_points || 0), 0);
-    return { ...team, players, total_score, week: weeks.get(team.id) ?? null };
+    return { ...team, players, total_score, week: weeks?.get(team.id) ?? null };
   });
   teams.sort((a: any, b: any) => b.total_score - a.total_score);
   return teams;

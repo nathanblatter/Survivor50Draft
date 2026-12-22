@@ -142,6 +142,16 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve static frontend in production
 const frontendPath = path.join(__dirname, '../../frontend/dist');
+// Vite puts a content hash in every file name under /assets, so those can be kept for a year
+// and never revalidated: a new build has new names. A missing one is an uncached 404, never
+// index.html: a tab left open across a deploy can ask for a file that is gone, and HTML sent
+// under a .js name would be cached as that script by Cloudflare and the browser.
+app.use('/assets', express.static(path.join(frontendPath, 'assets'), { maxAge: '1y', immutable: true, index: false }));
+app.use('/assets', (_req, res) => { res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Not found'); });
+// Cast photos keep their file name for good; a replaced photo needs a new name to show sooner.
+app.use('/cast-photos', express.static(path.join(frontendPath, 'cast-photos'), { maxAge: '7d', index: false }));
+// Everything else (torch.svg and the like) keeps the short cache. index.html is sent below with
+// max-age=0, so a deploy's new file names are picked up on the next page load.
 app.use(express.static(frontendPath, { maxAge: '1h', index: false }));
 app.get('*', (_req, res) => {
   res.sendFile(path.join(frontendPath, 'index.html'));

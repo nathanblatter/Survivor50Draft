@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db';
 import { actorOf, leagueCommissioner, runsLeague } from '../lib/access';
+import { listSeasonPlayers } from './players';
+import { getTeamsWithScores } from './teams';
 
 const router = Router();
 
@@ -82,6 +84,57 @@ router.get('/leagues/:leagueId/draft/state', async (req: Request, res: Response)
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch draft state' });
+  }
+});
+
+/**
+ * A fingerprint of everything the draft room shows for a league, in one query: the draft state
+ * row, the league's roster size, its teams (and whether each is claimed), every pick, and the
+ * season's cast. Whole rows are hashed, so a column added to any of these tables is covered
+ * without touching this. Any pick, undo, reset, start, pause, order or team change moves it.
+ */
+async function draftVersion(leagueId: number): Promise<{ version: string; season_id: number } | null> {
+  const r = await pool.query(`
+    SELECT l.season_id, md5(concat_ws('|',
+      COALESCE(l.roster_size::text, '-'),
+      s.cast_count,
+      COALESCE((SELECT ds::text FROM draft_state ds WHERE ds.league_id = l.id), '-'),
+      COALESCE((SELECT string_agg(t::text || (pe.claimed_at IS NOT NULL)::text, ';' ORDER BY t.id)
+                FROM teams t LEFT JOIN people pe ON pe.id = t.person_id WHERE t.league_id = l.id), '-'),
+      COALESCE((SELECT string_agg(tp::text, ';' ORDER BY tp.team_id, tp.player_id)
+                FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.league_id = l.id), '-'),
+      COALESCE((SELECT string_agg(p::text, ';' ORDER BY p.id) FROM players p WHERE p.season_id = l.season_id), '-')
+    )) AS version
+    FROM leagues l JOIN seasons s ON s.id = l.season_id WHERE l.id = $1
+  `, [leagueId]);
+  return r.rows[0] ?? null;
+}
+
+// ── GET /api/leagues/:leagueId/draft/room?since=<version> ──
+// What the draft page polls. One query answers "has anything changed since the version you
+// hold?"; only when it has does the server read the state, teams and cast. The version is read
+// before the data, so a pick landing in between can only make the next poll fetch again, never
+// leave a screen stale.
+router.get('/leagues/:leagueId/draft/room', async (req: Request, res: Response) => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string, 10);
+    const v = Number.isInteger(leagueId) ? await draftVersion(leagueId) : null;
+    if (!v) { res.status(404).json({ error: 'League not found' }); return; }
+    res.set('Cache-Control', 'no-store');
+    if (req.query.since === v.version) {
+      res.json({ version: v.version, unchanged: true });
+      return;
+    }
+    const state = await buildState(leagueId);
+    if (!state) { res.status(404).json({ error: 'League not found' }); return; }
+    const [players, teams] = await Promise.all([
+      listSeasonPlayers(v.season_id, leagueId, { mood: false }),
+      getTeamsWithScores(leagueId, { mood: false }),
+    ]);
+    res.json({ version: v.version, unchanged: false, state, players, teams });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to fetch the draft room' });
   }
 });
 
