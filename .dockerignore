@@ -10,8 +10,6 @@ backend/.env
 .claude
 .DS_Store
 *.log
-deploy
-deploy.md
 docker-compose.yml
 Dockerfile
 .dockerignore
