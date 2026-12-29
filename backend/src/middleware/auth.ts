@@ -1,7 +1,31 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fantasydraft-secret-key';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+/** Shortest JWT_SECRET the server will start with. */
+const JWT_SECRET_MIN_LENGTH = 32;
+
+/**
+ * The signing key for every session token. It comes from the environment only: this repo is
+ * public, so a default written here would let anyone mint a commissioner token wherever the
+ * variable went missing. Without a usable value the process stops at startup, before it
+ * listens. The value itself is never logged.
+ */
+function requireJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET is not set. Refusing to start: set it in the environment (backend/.env for local dev).');
+  }
+  if (secret.length < JWT_SECRET_MIN_LENGTH) {
+    throw new Error(`JWT_SECRET is too short (${secret.length} characters, minimum ${JWT_SECRET_MIN_LENGTH}). Refusing to start.`);
+  }
+  return secret;
+}
+
+const JWT_SECRET = requireJwtSecret();
 
 /**
  * Two kinds of session token are signed with JWT_SECRET, told apart by their claims:
